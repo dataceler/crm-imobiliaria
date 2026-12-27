@@ -7,6 +7,7 @@
 //   node desktop/motor/iniciar.mjs --dados /tmp/prova --porta 4890 --rede todos
 //   node desktop/testes/seguranca.mjs /tmp/prova 4890
 
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -32,6 +33,33 @@ const admin = createClient(LOCAL, cfg.chaveDeServico, semSessao);
 
 let total = 0;
 let falhas = 0;
+
+// Do começo ao fim, com quem as peças do CRM conversam. Nada pode sair deste computador sem alguém
+// mandar: nem para a Dataceler, nem para quem fez as peças. (O Windows não tem o lsof.)
+const paraFora = new Set();
+let olhadas = 0;
+const daqui = new Set(["127.0.0.1", "::1", ...enderecosInternos()]);
+function olharConexoes() {
+  const motor = JSON.parse(fs.readFileSync(path.join(DADOS, "em-execucao.json"), "utf8")).pid;
+  execFile("ps", ["-axo", "pid=,ppid="], (erroPs, processos) => {
+    if (erroPs) return;
+    const pais = processos.trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+    const familia = new Set([motor]);
+    for (let antes = 0; antes !== familia.size;) {
+      antes = familia.size;
+      for (const [pid, pai] of pais) if (familia.has(pai)) familia.add(pid);
+    }
+    execFile("lsof", ["-nP", "-a", "-i", "-p", [...familia].join(",")], (_erro, saida) => {
+      if (!saida) return;
+      olhadas += 1;
+      for (const linha of saida.split("\n")) {
+        const destino = linha.match(/->\[?([0-9a-fA-F.:]+?)\]?:\d+/)?.[1];
+        if (destino && !daqui.has(destino.replace(/^::ffff:/, ""))) paraFora.add(`${linha.split(/\s+/)[0]} -> ${destino}`);
+      }
+    });
+  });
+}
+const vigia = process.platform === "win32" ? null : setInterval(olharConexoes, 400);
 function t(nome, ok, detalhe = "") {
   total += 1;
   if (!ok) falhas += 1;
@@ -159,6 +187,8 @@ console.log("== O que o navegador recebe e guarda");
     const r = await pedir({ path: `/rest/v1/${pedido}`, headers: comSessao });
     t(`o corretor não tira o e-mail dos colegas por ${pedido.split("&")[0]}`, r.status === 403 && !r.texto.includes(dono.email), `${r.status} ${r.texto.slice(0, 120)}`);
   }
+  const clientes = await pedir({ path: "/rest/v1/contacts?select=name,phone", headers: comSessao });
+  t("em instalação nova, o corretor não vê o cliente dos outros", clientes.status === 200 && clientes.texto.trim() === "[]", clientes.texto.slice(0, 120));
   const biscoito = `sb-crm-imob-auth-token=base64-${Buffer.from(JSON.stringify(entrada)).toString("base64url")}`;
   const membros = await pedir({ path: "/api/account/members", headers: { cookie: biscoito } });
   t("a rota da equipe esconde o e-mail do corretor", membros.status === 200 && !membros.texto.includes("@regressao.test"), `${membros.status} ${membros.texto.slice(0, 120)}`);
@@ -171,7 +201,7 @@ console.log("== O que o navegador recebe e guarda");
   for (const [nome, caminho, cabecalhos] of [
     ["clientes", "/rest/v1/contacts?select=*", comSessao],
     ["a própria conta", "/auth/v1/user", comSessao],
-    ["arquivo de conversa", `/storage/v1/object/authenticated/chat-media/account-${perfil.account_id}/prova.jpg`, comSessao],
+    ["arquivo de conversa", `/storage/v1/object/authenticated/chat-media/account-${perfil.account_id}/prova.jpg`, { apikey: PUBLICA, authorization: `Bearer ${JSON.parse(outra.texto).access_token}` }],
     ["arquivo por link", link.pathname + link.search, {}],
     ["tela", "/contacts", { cookie: biscoito }],
     ["rota", "/api/account", { cookie: biscoito }],
@@ -269,6 +299,11 @@ if (process.platform !== "win32") {
 const registros = fs.readdirSync(path.join(DADOS, "logs")).map((a) => fs.readFileSync(path.join(DADOS, "logs", a), "utf8")).join("\n");
 t("nenhum segredo nos registros", ![cfg.senhaDoBanco, cfg.segredoJwt, cfg.chaveDeServico, cfg.chaveDeCifra, dono.senha, corretor.senha, token].some((s) => registros.includes(s)));
 t("nenhum e-mail de usuário nos registros", !registros.includes("@regressao.test"), registros.split("\n").find((l) => l.includes("@regressao.test")));
+
+if (vigia) {
+  clearInterval(vigia);
+  t(`nada saiu deste computador (${olhadas} olhadas)`, olhadas >= 5 && paraFora.size === 0, olhadas < 5 ? `só ${olhadas} olhadas` : [...paraFora].join(", "));
+}
 
 console.log(`\n${total - falhas} de ${total} ataques e conferências passaram.`);
 process.exit(falhas === 0 ? 0 : 1);

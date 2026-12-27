@@ -166,8 +166,8 @@ SELECT ('c2000000-0000-4000-8000-0000000009' || lpad(n::text, 2, '0'))::uuid,
 FROM generate_series(1, 20) n;
 
 -- Relógio previsível: sem horário de atendimento nestas checagens.
-INSERT INTO public.lead_settings (account_id, business_hours_enabled, response_minutes, max_passes)
-VALUES (current_setting('ci.account_a')::UUID, false, 30, 1);
+INSERT INTO public.lead_settings (account_id, business_hours_enabled, response_minutes, max_passes, agent_visibility)
+VALUES (current_setting('ci.account_a')::UUID, false, 30, 1, 'all');
 
 INSERT INTO public.lead_queues (id, account_id, name, position) VALUES
   ('f0000000-0000-4000-8000-000000000901', current_setting('ci.account_a')::UUID, 'Vendas', 0);

@@ -215,6 +215,8 @@ jobs:
         with:
           name: instalador-windows
           path: desktop/dist/CRM-Imob-*-windows.exe
+          # O repositório é público: o arquivo fica à vista. Baixe logo e publique pelo caminho certo.
+          retention-days: 1
           if-no-files-found: error
 
       - name: Instalar e abrir o aplicativo instalado
@@ -267,6 +269,7 @@ jobs:
         with:
           name: registros
           if-no-files-found: ignore
+          retention-days: 1
           path: |
             ${{ runner.temp }}/motor.log
             ${{ runner.temp }}/dados/logs/

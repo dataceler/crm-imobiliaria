@@ -1,0 +1,64 @@
+name: Pacote para servidor (Docker)
+
+# Instala o CRM do zero com install/install.sh, como a imobiliária faria, e roda os ataques, a
+# regressão e as regras do banco. Usa só dados inventados, numa máquina que some no fim.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "install/**"
+      - "Dockerfile"
+      - "supabase/migrations/**"
+      - "src/app/api/auth/**"
+      - "scripts/ataques-servidor.mjs"
+      - ".github/workflows/pacote-servidor.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: servidor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instalar:
+    name: Instalar e atacar
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Instalar
+        run: |
+          cp install/.env.example install/.env
+          sed -i "s/^META_APP_SECRET=.*/META_APP_SECRET=$(openssl rand -hex 16)/" install/.env
+          bash install/install.sh --sim --porta 8080
+          for nome in POSTGRES_PASSWORD JWT_SECRET ANON_KEY SERVICE_ROLE_KEY ENCRYPTION_KEY AUTOMATION_CRON_SECRET META_APP_SECRET; do
+            echo "::add-mask::$(grep "^$nome=" install/.env | cut -d= -f2- | tr -d "'")"
+          done
+      - name: Ataques
+        run: node --env-file=install/.env scripts/ataques-servidor.mjs
+      - name: Regressão
+        run: |
+          ler() { grep "^$1=" install/.env | cut -d= -f2- | tr -d "'"; }
+          export APP_URL=http://localhost:8080 SUPA_URL=http://localhost:8080
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="$(ler ANON_KEY)" SUPABASE_SERVICE_ROLE_KEY="$(ler SERVICE_ROLE_KEY)"
+          export ENCRYPTION_KEY="$(ler ENCRYPTION_KEY)" AUTOMATION_CRON_SECRET="$(ler AUTOMATION_CRON_SECRET)" META_APP_SECRET="$(ler META_APP_SECRET)"
+          PHOTO_FILE="$PWD/desktop/testes/foto-teste.jpg" node scripts/regressao-api.mjs
+      - name: Regras do banco
+        working-directory: install
+        run: |
+          for checagem in secret-columns-checks tenant-write-checks crm-imob-checks crm-imob-seguranca-checks; do
+            echo "== $checagem"
+            docker compose exec -T db psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres < "../supabase/ci/$checagem.sql"
+          done
+      - name: Registros, se algo falhou
+        if: failure()
+        working-directory: install
+        run: docker compose ps && docker compose logs --tail 40 --no-color | cut -c1-300

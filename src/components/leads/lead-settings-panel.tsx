@@ -48,7 +48,7 @@ const DEFAULTS: Omit<LeadSettings, "account_id"> = {
   business_start: "08:00:00",
   business_end: "20:00:00",
   business_weekdays: [1, 2, 3, 4, 5, 6],
-  agent_visibility: "all",
+  agent_visibility: "own",
 };
 
 export function LeadSettingsPanel() {
