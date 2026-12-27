@@ -16,7 +16,7 @@ npm run build
 
 - Mudança grande: converse numa issue primeiro.
 - Texto de tela em português fica em `messages/pt.json`.
-- Tabela, coluna ou regra nova é uma migração nova em `supabase/migrations`, a partir da 912. Migração já
+- Tabela, coluna ou regra nova é uma migração nova em `supabase/migrations`, a partir da 913. Migração já
   publicada não se edita. Toda tabela tem regra de acesso; `supabase/ci/crm-imob-seguranca-checks.sql` confere.
 - Mexeu no motor do aplicativo, no login ou no acesso a dado: rode também as conferências de
   [`desktop/README.md`](desktop/README.md#conferências), sempre em dados de teste.

@@ -49,7 +49,8 @@ chave, segredo ou mapa de código), e nenhuma tela fala com site de fora.
 | Média | Resposta com cliente, conversa e arquivo saía sem "não guardar", e a mídia do WhatsApp mandava guardar por 24 horas: podia ficar no disco de um computador compartilhado depois de sair | `no-store` no porteiro, no gateway do Docker, nas rotas de mídia e no cliente das telas |
 | Média | Sair com o serviço de login fora do ar não saía: a próxima pessoa entrava na conta | A sessão deste navegador é apagada de qualquer jeito (`src/lib/auth/sign-out.ts`) |
 | Média | A sessão aberta por HTTPS também viajava sem cifra se alguém digitasse `http://` | Cookie só por HTTPS quando a entrada foi por HTTPS |
-| Baixa | A tela de cadastro dizia a um estranho se um e-mail tinha conta | Sem convite, a resposta é sempre a mesma |
+| Baixa | A tela de cadastro dizia a um estranho se um e-mail tinha conta | Sem convite, a resposta é sempre a mesma, no aplicativo e no servidor |
+| Baixa | Instalação nova começava com a equipe toda vendo todos os clientes | Começa com o corretor vendo só o que é dele; abrir é escolha do gestor (migração 912) |
 | Baixa | As instruções dadas à inteligência artificial chegavam ao corretor | Só gestor |
 | Baixa | A política da página permitia falar com qualquer projeto da nuvem Supabase; site de fora recebia o endereço do CRM; telefone de cliente no console ao importar; erro técnico do banco em quatro telas | Corrigidos |
 
@@ -74,10 +75,11 @@ chave, segredo ou mapa de código), e nenhuma tela fala com site de fora.
 
 | O quê | Como |
 |---|---|
-| Ataques ao aplicativo ligado (73), com o que o navegador recebe e guarda | `node desktop/testes/seguranca.mjs <pasta de dados nova> <porta>`, motor em `--rede todos` |
+| Ataques ao aplicativo ligado (75), com o que o navegador recebe e guarda, e se algo sai do computador | `node desktop/testes/seguranca.mjs <pasta de dados nova> <porta>`, motor em `--rede todos` |
 | Cada contorno do corretor, no banco | `supabase/ci/crm-imob-seguranca-checks.sql` |
 | Freio de senha, porteiro, certificado, leitura de e-mail | `npx vitest run desktop/testes src/lib/leads` |
 | Backup: não mostra nada sem senha, recusa senha errada e arquivo adulterado | `bash desktop/testes/copia.sh`; em qualquer sistema, `node desktop/testes/copia-de-pasta.mjs` |
+| Pacote para servidor: instalação do zero, ataques, regressão e regras do banco | o roteiro `.github/workflows/pacote-servidor.yml` (`scripts/ataques-servidor.mjs`) |
 | Tudo isso no Windows, e quais portas aparecem na rede | o roteiro `.github/workflows/aplicativo-windows.yml` |
 
 Tabela nova sem regra de acesso, privilégio dado a quem não entrou e função acima das regras com
@@ -90,11 +92,9 @@ caminho solto fazem a checagem do banco falhar.
 | Assinatura digital do instalador | Sem ela, ninguém distingue o nosso instalador de uma cópia alterada, e o sistema pede para a pessoa ignorar um aviso | Certificados da Apple e de Windows |
 | Atualização automática | Falha achada depois só é corrigida em quem baixar de novo por conta própria | Endereço de publicação |
 | Disco do computador | O banco fica legível para quem levar um computador sem FileVault ou BitLocker. O menu avisa, mas não liga sozinho | A imobiliária |
-| "O corretor vê só o que é dele" vem desligado | Instalação nova começa com a equipe vendo tudo | Decisão de produto |
-| Imóveis e e-mail dos colegas | A carteira e a lista da equipe são visíveis a todos, de propósito | |
+| Imóveis e nomes da equipe | A carteira de imóveis e a lista de colegas (nome, foto e papel) são visíveis a todos, de propósito | |
 | Endereço de entrada de lead | Continua valendo se o gestor que o criou sair. Quem o guardou manda lead falso, mas não lê nada: trocar na aba Entradas | O gestor |
 | Segundo fator no login | Não existe nas telas | |
-| Pacote Docker (`install/`) | Recebeu as mesmas versões e proteções, com a configuração validada, mas não foi ligado depois disso. Nele a tela de cadastro ainda diz se um e-mail já tem conta | |
 | Mensagem do lead no bolsão | Todo corretor lê a mensagem antes de assumir, de propósito. Se o cliente escreveu o telefone nela, o telefone aparece | |
 | Sessão legível por script da página | É como a biblioteca do Supabase funciona. A defesa é não deixar script de fora rodar | |
 | Celular de verdade | O certificado da instalação foi testado no Chrome do computador, pela rede. Falta abrir num iPhone e num Android, em especial o tempo real, que o Safari pode recusar enquanto a autoridade não for instalada | Alguém com o aparelho |
@@ -103,7 +103,7 @@ caminho solto fazem a checagem do banco falhar.
 
 Nenhum sistema é invulnerável. Este documento diz o que foi conferido, não que não haja falha.
 O que a lei exige da imobiliária e da Dataceler (LGPD, termos de uso, responsabilidade de quem
-distribui) é assunto do advogado e não está respondido aqui.
+distribui) não está respondido aqui.
 
 ## Se alguém relatar uma falha
 

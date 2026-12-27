@@ -17,7 +17,7 @@ desligados) é `src/lib/product.ts`.
 | Visitas | Agenda por imóvel. O banco recusa dois agendamentos no mesmo imóvel, ou com o mesmo corretor, na mesma hora | `/visits`, migração 903 |
 | Tarefas | O que cada pessoa precisa fazer, com prazo, ligado a cliente ou imóvel | `/tasks`, migração 903 |
 | Distribuição | Memória, regras diretas, filas com rodízio, plantão, teto de leads esperando, bolsão, alertas, repasse por tempo e a explicação de cada decisão | `/leads`, migração 904 |
-| Corretor só vê os seus | Ajuste da conta que restringe o que o corretor enxerga | `/leads`, aba Ajustes, migração 905 |
+| Corretor só vê os seus | Ligado em instalação nova; o gestor pode abrir a carteira para a equipe | `/leads`, aba Ajustes, migrações 905 e 912 |
 | Entrada de lead | Endereço secreto para portal e site, leitura de e-mail de portal, API com chave, conversa nova de WhatsApp, cadastro manual, telefone brasileiro | `/leads`, aba Entradas, migração 906, [entrada-de-leads.md](entrada-de-leads.md) |
 | Instalação | Pacote para a imobiliária rodar por conta própria | `install/`, [instalacao.md](instalacao.md) |
 

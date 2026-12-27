@@ -97,7 +97,7 @@ Com o aplicativo (ou o motor) aberto, na pasta do projeto:
 | Backup em pasta com acento e milhares de arquivos | `node desktop/testes/copia-de-pasta.mjs <pasta de dados> <pasta de trabalho>`, em qualquer sistema |
 
 Resultado em 2026-12-27, no aplicativo empacotado para Mac, depois das correções de segurança:
-regressão 371 de 371 e tempo real 15 de 15; ataques e conferências, 73 de 73.
+regressão 371 de 371 e tempo real 15 de 15; ataques e conferências, 75 de 75.
 
 Em 2026-12-26: regressão 364 de 364 e tempo real 14 de 14. Primeira abertura (cria o banco e aplica 82 migrações) em 6 segundos; as seguintes em
 4. No motor rodando a partir do projeto, com o mesmo banco: as 8 checagens de `supabase/ci/`
