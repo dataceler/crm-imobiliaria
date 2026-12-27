@@ -647,9 +647,10 @@ configs:
             # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
             - name: response-transformer
               config:
-                remove:
+                # Troca o que o serviço mandou; onde ele não mandou nada, acrescenta.
+                replace:
                   headers:
-                    - Cache-Control
+                    - "Cache-Control:no-store"
                 add:
                   headers:
                     - "Cache-Control:no-store"
@@ -676,9 +677,10 @@ configs:
             # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
             - name: response-transformer
               config:
-                remove:
+                # Troca o que o serviço mandou; onde ele não mandou nada, acrescenta.
+                replace:
                   headers:
-                    - Cache-Control
+                    - "Cache-Control:no-store"
                 add:
                   headers:
                     - "Cache-Control:no-store"
@@ -766,9 +768,10 @@ configs:
             # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
             - name: response-transformer
               config:
-                remove:
+                # Troca o que o serviço mandou; onde ele não mandou nada, acrescenta.
+                replace:
                   headers:
-                    - Cache-Control
+                    - "Cache-Control:no-store"
                 add:
                   headers:
                     - "Cache-Control:no-store"
@@ -789,9 +792,10 @@ configs:
             # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
             - name: response-transformer
               config:
-                remove:
+                # Troca o que o serviço mandou; onde ele não mandou nada, acrescenta.
+                replace:
                   headers:
-                    - Cache-Control
+                    - "Cache-Control:no-store"
                 add:
                   headers:
                     - "Cache-Control:no-store"
