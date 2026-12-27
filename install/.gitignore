@@ -1,0 +1,5 @@
+# Segredos desta instalação e restos de gravação. Nunca entram no Git.
+.env
+.env.*
+!.env.example
+backups/

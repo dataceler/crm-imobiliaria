@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Falha de segurança
+    url: https://github.com/dataceler/crm-imobiliaria/security/advisories/new
+    about: Avise em particular, nunca em issue pública.

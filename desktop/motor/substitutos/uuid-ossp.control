@@ -1,0 +1,6 @@
+# Substituto em SQL da extensão uuid-ossp, para o PostgreSQL que veio sem ela (o de Windows).
+# O CRM não usa as funções dela; só a primeira migração da base pede que ela exista.
+comment = 'identificadores UUID (substituto em SQL do CRM Imob)'
+default_version = '1.1'
+relocatable = true
+trusted = true

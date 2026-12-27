@@ -1,0 +1,51 @@
+diff --git a/cmd/reuseport_unix.go b/cmd/reuseport_unix.go
+new file mode 100644
+index 0000000..461d4fe
+--- /dev/null
++++ b/cmd/reuseport_unix.go
+@@ -0,0 +1,10 @@
++//go:build !windows
++
++package cmd
++
++import "golang.org/x/sys/unix"
++
++// CRM Imob: separado por sistema para o servico compilar tambem no Windows.
++func setReusePort(fd uintptr) error {
++	return unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1)
++}
+diff --git a/cmd/reuseport_windows.go b/cmd/reuseport_windows.go
+new file mode 100644
+index 0000000..26bcd1e
+--- /dev/null
++++ b/cmd/reuseport_windows.go
+@@ -0,0 +1,8 @@
++//go:build windows
++
++package cmd
++
++// CRM Imob: o Windows nao tem SO_REUSEPORT; o servico escuta em uma porta so dele.
++func setReusePort(fd uintptr) error {
++	return nil
++}
+diff --git a/cmd/serve_cmd.go b/cmd/serve_cmd.go
+index bad35b7..6fbbdf6 100644
+--- a/cmd/serve_cmd.go
++++ b/cmd/serve_cmd.go
+@@ -8,7 +8,6 @@ import (
+ 	"syscall"
+ 	"time"
+ 
+-	"golang.org/x/sys/unix"
+ 
+ 	"github.com/pkg/errors"
+ 	"github.com/sirupsen/logrus"
+@@ -187,7 +186,7 @@ func serve(ctx context.Context) {
+ 		Control: func(network, address string, c syscall.RawConn) error {
+ 			var serr error
+ 			if err := c.Control(func(fd uintptr) {
+-				serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1) // #nosec G115
++				serr = setReusePort(fd)
+ 			}); err != nil {
+ 				return err
+ 			}

@@ -1,0 +1,351 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { Loader2 } from 'lucide-react';
+
+import { createClient } from '@/lib/supabase/client';
+import { mediaProxyUrl } from '@/lib/storage/media-ref';
+import { useAuth } from '@/hooks/use-auth';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from '@/components/ui/avatar';
+import { useTranslations } from 'next-intl';
+import { SettingsPanelHead } from './settings-panel-head';
+import { Field, Notice, PanelSkeleton, SettingsPanel } from './settings-ui';
+
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const ALLOWED_MIME = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+
+// Rough email shape check — the real validator is Supabase Auth, which
+// rejects anything malformed when we call updateUser({ email }). We
+// just want to stop obvious typos before making a network call.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function ProfileForm() {
+  const t = useTranslations('Settings.profile');
+  const tRoles = useTranslations('Settings.roles');
+  const { user, profile, accountRole, refreshProfile } = useAuth();
+  const supabase = createClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [emailChangePending, setEmailChangePending] = useState(false);
+
+  // Seed form state once the profile loads.
+  useEffect(() => {
+    if (!profile) return;
+    setFullName(profile.full_name ?? '');
+    setEmail(profile.email ?? '');
+  }, [profile]);
+
+  // Cleanup object URLs to avoid leaks.
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const currentAvatar =
+    previewUrl ?? (!removeAvatar ? profile?.avatar_url ?? null : null);
+
+  const initial = (fullName || profile?.full_name || profile?.email || 'U')
+    .charAt(0)
+    .toUpperCase();
+
+  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // reset so the same file can be re-picked
+    if (!file) return;
+
+    if (!ALLOWED_MIME.has(file.type)) {
+      toast.error(t('unsupportedImage'), {
+        description: t('unsupportedImageDesc'),
+      });
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast.error(t('imageTooLarge'), {
+        description: t('imageTooLargeDesc'),
+      });
+      return;
+    }
+
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPendingAvatar(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    setRemoveAvatar(false);
+  };
+
+  const onRemoveAvatar = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPendingAvatar(null);
+    setPreviewUrl(null);
+    setRemoveAvatar(true);
+  };
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !profile) return;
+
+    const trimmedName = fullName.trim();
+    if (!trimmedName) {
+      toast.error(t('nameRequired'));
+      return;
+    }
+    const trimmedEmail = email.trim();
+    if (!EMAIL_RE.test(trimmedEmail)) {
+      toast.error(t('invalidEmail'));
+      return;
+    }
+
+    setSaving(true);
+    try {
+      let nextAvatarUrl: string | null = profile.avatar_url ?? null;
+
+      // Upload a newly-staged image, if any.
+      if (pendingAvatar) {
+        const ext =
+          pendingAvatar.name.split('.').pop()?.toLowerCase() || 'png';
+        const path = `${user.id}/avatar-${Date.now()}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from('avatars')
+          .upload(path, pendingAvatar, {
+            cacheControl: '3600',
+            upsert: true,
+            contentType: pendingAvatar.type,
+          });
+        if (uploadError) {
+          throw new Error(t('uploadFailed', { message: uploadError.message }));
+        }
+        nextAvatarUrl = mediaProxyUrl('avatars', path);
+      } else if (removeAvatar) {
+        nextAvatarUrl = null;
+      }
+
+      // Persist name + avatar to profiles.
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({
+          full_name: trimmedName,
+          avatar_url: nextAvatarUrl,
+        })
+        .eq('user_id', user.id);
+      if (updateError) {
+        throw new Error(t('saveFailed', { message: updateError.message }));
+      }
+
+      // Email change goes through Supabase Auth, which emails a
+      // confirmation to both the old and new addresses. We don't
+      // touch profiles.email — Supabase will push the change there
+      // after the user clicks the link (handled by the handle_new_user
+      // trigger pattern in production deployments).
+      let emailSent = false;
+      if (trimmedEmail.toLowerCase() !== profile.email.toLowerCase()) {
+        const { error: emailError } = await supabase.auth.updateUser({
+          email: trimmedEmail,
+        });
+        if (emailError) {
+          // Partial success: name/avatar saved but email didn't.
+          toast.success(t('profileSaved'));
+          toast.error(t('emailChangeFailed', { message: emailError.message }));
+          setSaving(false);
+          await refreshProfile();
+          return;
+        }
+        emailSent = true;
+      }
+
+      setEmailChangePending(emailSent);
+      setPendingAvatar(null);
+      setPreviewUrl(null);
+      setRemoveAvatar(false);
+      await refreshProfile();
+
+      toast.success(
+        emailSent
+          ? t('profileSavedEmailCheck')
+          : t('profileSaved'),
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('unknownError');
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const dirty =
+    !!profile &&
+    (fullName.trim() !== (profile.full_name ?? '') ||
+      email.trim().toLowerCase() !== (profile.email ?? '').toLowerCase() ||
+      pendingAvatar !== null ||
+      removeAvatar);
+
+  const joined = user?.created_at
+    ? new Date(user.created_at).toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      })
+    : null;
+
+  if (!profile) {
+    return (
+      <section className="max-w-2xl">
+        <SettingsPanelHead title={t('title')} description={t('description')} />
+        <p className="sr-only">{t('loading')}</p>
+        <PanelSkeleton rows={3} />
+      </section>
+    );
+  }
+
+  return (
+    <section className="max-w-2xl">
+      <SettingsPanelHead title={t('title')} description={t('description')} />
+
+      <div className="space-y-6">
+        <SettingsPanel>
+          <form onSubmit={onSubmit} className="grid gap-5">
+            <div className="flex items-center gap-4">
+              <Avatar size="lg" className="size-16">
+                {currentAvatar ? (
+                  <AvatarImage src={currentAvatar} alt={fullName || t('avatarAlt')} />
+                ) : null}
+                <AvatarFallback className="bg-muted text-[1.1875rem] font-semibold text-foreground">
+                  {initial}
+                </AvatarFallback>
+              </Avatar>
+
+              <div className="min-w-0">
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={onPickFile}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={saving}
+                  >
+                    {currentAvatar ? t('changePhoto') : t('uploadPhoto')}
+                  </Button>
+                  {currentAvatar && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={onRemoveAvatar}
+                      disabled={saving}
+                    >
+                      {t('remove')}
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">{t('photoHint')}</p>
+              </div>
+            </div>
+
+            <Field label={t('displayName')} htmlFor="profile-full-name">
+              <Input
+                id="profile-full-name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder={t('fullNamePlaceholder')}
+                autoComplete="name"
+                maxLength={120}
+                disabled={saving}
+                required
+              />
+            </Field>
+
+            <Field label={t('email')} htmlFor="profile-email">
+              <Input
+                id="profile-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                disabled={saving}
+                required
+              />
+              {emailChangePending && (
+                <Notice tone="warn" className="mt-1">
+                  {t.rich('emailChangeHint', {
+                    oldEmail: profile.email || '',
+                    newEmail: email,
+                    bold: (chunks: React.ReactNode) => (
+                      <strong className="font-semibold text-foreground">{chunks}</strong>
+                    ),
+                  })}
+                </Notice>
+              )}
+            </Field>
+
+            <div className="flex sm:justify-end">
+              <Button
+                type="submit"
+                disabled={saving || !dirty}
+                className="max-sm:w-full"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    {t('saving')}
+                  </>
+                ) : (
+                  t('saveChanges')
+                )}
+              </Button>
+            </div>
+          </form>
+        </SettingsPanel>
+
+        {/* Só leitura: quem muda o papel é o gestor, na tela Equipe. */}
+        <SettingsPanel title={t('accountDetails')}>
+          <dl className="divide-y divide-hairline text-sm">
+            {accountRole ? (
+              <div className="flex justify-between gap-4 pb-3">
+                <dt className="text-muted-foreground">{t('role')}</dt>
+                <dd className="text-right text-foreground">{tRoles(accountRole)}</dd>
+              </div>
+            ) : null}
+            {joined ? (
+              <div className="flex justify-between gap-4 py-3">
+                <dt className="text-muted-foreground">{t('joined')}</dt>
+                <dd className="text-right text-foreground">{joined}</dd>
+              </div>
+            ) : null}
+            {user?.id ? (
+              <div className="flex justify-between gap-4 pt-3">
+                <dt className="shrink-0 text-muted-foreground">{t('userId')}</dt>
+                <dd className="min-w-0 text-right text-xs break-all text-muted-foreground">
+                  {user.id}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </SettingsPanel>
+      </div>
+    </section>
+  );
+}

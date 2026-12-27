@@ -1,0 +1,12 @@
+{
+  "name": "crm-imob-motor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Motor do CRM Imob sem Docker: sobe o banco, o login, a API, os arquivos e o sistema.",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  }
+}

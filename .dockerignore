@@ -1,0 +1,22 @@
+.git
+.github
+.next
+node_modules
+docs
+supabase
+*.md
+!README.md
+.env*
+!.env.example
+Dockerfile
+docker-compose*.yml
+.dockerignore
+.vscode
+.idea
+coverage
+
+# CRM Imob: o pacote de instalação não entra na imagem (tem o .env da instalação,
+# e mexer nele não deve reconstruir o aplicativo).
+install
+desktop
+next-desktop

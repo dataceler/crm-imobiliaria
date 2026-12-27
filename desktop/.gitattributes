@@ -1,0 +1,4 @@
+# Tudo com quebra de linha Unix, em qualquer sistema: remendos, roteiros e SQL quebram com a do Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

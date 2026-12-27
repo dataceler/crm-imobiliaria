@@ -1,0 +1,96 @@
+{
+  "name": "crm-imob",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CRM Imob como aplicativo de instalar para Mac e Windows.",
+  "author": "Dataceler",
+  "license": "MIT",
+  "type": "module",
+  "main": "app/principal.mjs",
+  "scripts": {
+    "app": "electron .",
+    "motor": "node motor/iniciar.mjs",
+    "sistema": "cd .. && NEXT_DIST_DIR=next-desktop NEXT_PUBLIC_SUPABASE_SAME_ORIGIN=1 NEXT_PUBLIC_SUPABASE_URL=http://crm-imob.invalid NEXT_PUBLIC_SUPABASE_ANON_KEY=crm-imob-anon NEXT_PUBLIC_SITE_URL= NEXT_PUBLIC_APP_LOCALE=pt npm run build && cp -R next-desktop/static next-desktop/standalone/next-desktop/static && cp -R public next-desktop/standalone/public",
+    "mac": "electron-builder --mac",
+    "win": "electron-builder --win",
+    "pasta": "electron-builder --mac --dir",
+    "publicar": "node app/publicar.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "br.com.dataceler.crm-imob",
+    "productName": "CRM Imob",
+    "copyright": "Código aberto, licença MIT. Feito pela Dataceler.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "app/recursos"
+    },
+    "files": [
+      "app/*.mjs",
+      "package.json"
+    ],
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
+    "npmRebuild": false,
+    "electronLanguages": ["pt-BR", "pt_BR", "en-US", "en"],
+    "extraResources": [
+      { "from": ".", "to": ".", "filter": ["motor/**/*"] },
+      { "from": "vendor/comum", "to": "pecas/comum" },
+      { "from": "../next-desktop", "to": ".", "filter": ["standalone/**/*", "!standalone/next-desktop/server/route-cache/**", "!standalone/next-desktop/cache/**"] },
+      { "from": "../supabase/migrations", "to": "migracoes", "filter": ["*.sql"] },
+      { "from": "../LICENSE", "to": "LICENSE.txt" },
+      { "from": "../LICENCAS-DE-TERCEIROS.md", "to": "LICENCAS-DE-TERCEIROS.md" },
+      { "from": "../licencas", "to": "licencas" }
+    ],
+    "mac": {
+      "category": "public.app-category.business",
+      "icon": "app/recursos/icone.png",
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "CRM-Imob-${version}-mac-${arch}.${ext}",
+      "extendInfo": { "CFBundleDisplayName": "CRM Imob" },
+      "extraResources": [
+        {
+          "from": "vendor/darwin-${arch}",
+          "to": "pecas/plataforma",
+          "filter": ["**/*", "!dl/**", "!postgres/include/**", "!postgres/lib/*.a", "!postgres/lib/pgxs/**", "!postgres/share/doc/**", "!postgres/share/man/**", "!postgres/lib/libLLVM*", "!postgres/lib/llvmjit*", "!postgres/lib/bitcode/**", "!postgres/lib/python3*/**", "!postgres/lib/Python", "!postgres/lib/plpython*", "!postgres/bin/{ecpg,pgbench,pg_test_fsync,pg_test_timing,pg_amcheck,pg_basebackup,pg_receivewal,pg_recvlogical,pg_rewind,pg_upgrade,pg_verifybackup,pg_waldump,pg_walsummary,pg_combinebackup,pg_createsubscriber,pg_archivecleanup,oid2name,vacuumlo}"]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "CRM Imob"
+    },
+    "win": {
+      "icon": "app/recursos/icone.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "CRM-Imob-${version}-windows.${ext}",
+      "executableName": "CRMImob",
+      "extraResources": [
+        { "from": "vendor/win32-${arch}", "to": "pecas/plataforma", "filter": ["**/*", "!dl/**", "!postgres/include/**", "!postgres/doc/**"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "language": "1046",
+      "installerLanguages": ["pt_BR"],
+      "shortcutName": "CRM Imob",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "uninstallDisplayName": "CRM Imob"
+    }
+  }
+}

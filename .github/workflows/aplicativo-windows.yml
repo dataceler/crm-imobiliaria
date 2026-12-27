@@ -1,0 +1,275 @@
+name: Aplicativo de instalar (Windows)
+
+# CRM Imob: monta as peças, sobe o CRM sem Docker em uma máquina Windows, roda as provas e gera
+# o instalador. Disparo manual: Actions > "Aplicativo de instalar (Windows)" > Run workflow.
+#
+# É a única forma de gerar o instalador de Windows: não há computador com Windows na empresa.
+# O equivalente no Mac é desktop/pecas-mac.sh.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Montar, provar e empacotar
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      PG: "17.12.0"
+      POSTGREST: v13.0.8
+      AUTH: v2.200.0
+      PGVECTOR: v0.8.7
+      V: desktop/vendor/win32-x64
+    steps:
+      # No Windows o Git troca as quebras de linha ao baixar; remendo e SQL quebram com isso.
+      - name: Quebra de linha Unix
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - name: Banco (PostgreSQL)
+        run: |
+          mkdir -p "$V/dl" "$V/postgres" "$V/postgrest" "$V/auth" desktop/fontes
+          base="https://github.com/theseus-rs/postgresql-binaries/releases/download/$PG/postgresql-$PG-x86_64-pc-windows-msvc.tar.gz"
+          curl -sSfL -o "$V/dl/pg.tar.gz" "$base"
+          curl -sSfL -o "$V/dl/pg.tar.gz.sha256" "$base.sha256"
+          echo "$(cut -d' ' -f1 "$V/dl/pg.tar.gz.sha256")  $V/dl/pg.tar.gz" | sha256sum -c -
+          tar -xzf "$V/dl/pg.tar.gz" -C "$V/postgres" --strip-components=1
+          "$V/postgres/bin/postgres.exe" --version
+          # O pacote de Windows vem sem uuid-ossp: entra o substituto em SQL deste projeto.
+          if [ ! -f "$V/postgres/share/extension/uuid-ossp.control" ]; then
+            cp desktop/motor/substitutos/uuid-ossp.control desktop/motor/substitutos/uuid-ossp--1.1.sql "$V/postgres/share/extension/"
+            echo "uuid-ossp: usando o substituto em SQL"
+          fi
+          for extensao in btree_gist pgcrypto uuid-ossp; do
+            ls "$V/postgres/share/extension/$extensao.control"
+          done
+          # Cabeçalhos e biblioteca para compilar a extensão de vetores.
+          ls "$V/postgres/include/server/postgres.h" "$V/postgres/lib/postgres.lib"
+
+      - name: API do banco (PostgREST)
+        run: |
+          curl -sSfL -o "$V/dl/postgrest.zip" "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST/postgrest-$POSTGREST-windows-x86-64.zip"
+          7z x -y "-o$V/postgrest" "$V/dl/postgrest.zip" > /dev/null
+          # A CONFERIR: se o binário pedir libpq.dll, o motor já põe a pasta do banco no PATH.
+          PATH="$PWD/$V/postgres/bin:$PATH" "$V/postgrest/postgrest.exe" --version
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Extensão de vetores (pgvector)
+        shell: cmd
+        run: |
+          git clone -q --depth 1 --branch %PGVECTOR% https://github.com/pgvector/pgvector.git desktop\fontes\pgvector
+          set "PGROOT=%CD%\desktop\vendor\win32-x64\postgres"
+          cd desktop\fontes\pgvector
+          nmake /NOLOGO /F Makefile.win
+          nmake /NOLOGO /F Makefile.win install
+          dir "%PGROOT%\lib\vector.dll"
+
+      - name: Login (supabase/auth)
+        run: |
+          git clone -q --depth 1 --branch "$AUTH" https://github.com/supabase/auth.git desktop/fontes/auth
+          git -C desktop/fontes/auth apply --ignore-whitespace "$PWD/desktop/patches/auth-$AUTH-windows.patch"
+          (cd desktop/fontes/auth && CGO_ENABLED=0 go build -o "$GITHUB_WORKSPACE/$V/auth/auth.exe" .)
+          cp -R desktop/fontes/auth/migrations "$V/auth/migrations"
+
+      - name: Arquivos (supabase/storage)
+        run: bash desktop/pecas-arquivos.sh
+
+      - name: Sistema em modo "endereço único"
+        env:
+          NEXT_DIST_DIR: next-desktop
+          NEXT_PUBLIC_SUPABASE_SAME_ORIGIN: "1"
+          NEXT_PUBLIC_SUPABASE_URL: http://crm-imob.invalid
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: crm-imob-anon
+          NEXT_PUBLIC_SITE_URL: ""
+          NEXT_PUBLIC_APP_LOCALE: pt
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          cp -R next-desktop/static next-desktop/standalone/next-desktop/static
+          cp -R public next-desktop/standalone/public
+          (cd desktop && npm ci --no-audit --no-fund && cd motor && npm ci --no-audit --no-fund)
+
+      - name: Subir o CRM sem Docker
+        run: |
+          # Segredo de mentira, só para a prova simular uma mensagem assinada do WhatsApp.
+          META_APP_SECRET="$(openssl rand -hex 16)"
+          echo "::add-mask::$META_APP_SECRET"
+          echo "META_APP_SECRET=$META_APP_SECRET" >> "$GITHUB_ENV"
+          export META_APP_SECRET
+          node desktop/motor/iniciar.mjs --dados "$RUNNER_TEMP/dados" --porta 4810 > "$RUNNER_TEMP/motor.log" 2>&1 &
+          for _ in $(seq 1 150); do sleep 2; grep -qE "no ar em|ERRO" "$RUNNER_TEMP/motor.log" 2>/dev/null && break; done
+          cat "$RUNNER_TEMP/motor.log"
+          grep -q "no ar em" "$RUNNER_TEMP/motor.log"
+          curl -sSf http://localhost:4810/api/health
+
+      - name: Provas (regressão, tempo real e regras do banco)
+        run: |
+          ler() { node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]))' "$1" "$2"; }
+          D="$RUNNER_TEMP/dados"
+          export APP_URL=http://localhost:4810 SUPA_URL=http://localhost:4810 COOKIE_NAME=sb-crm-imob-auth-token
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="$(ler "$D/config.json" chavePublica)"
+          export SUPABASE_SERVICE_ROLE_KEY="$(ler "$D/config.json" chaveDeServico)"
+          export ENCRYPTION_KEY="$(ler "$D/config.json" chaveDeCifra)"
+          export AUTOMATION_CRON_SECRET="$(ler "$D/config.json" segredoDoAgendador)"
+          echo "::add-mask::$NEXT_PUBLIC_SUPABASE_ANON_KEY"
+          echo "::add-mask::$SUPABASE_SERVICE_ROLE_KEY"
+          PHOTO_FILE="$PWD/desktop/testes/foto-teste.jpg" node scripts/regressao-api.mjs
+          node desktop/testes/tempo-real.mjs
+          export PGPASSWORD="$(ler "$D/config.json" senhaDoBanco)"
+          echo "::add-mask::$PGPASSWORD"
+          PORTA_DO_BANCO="$(ler "$D/em-execucao.json" portaDoBanco)"
+          for checagem in automation-loops-checks verify-schema cross-account-links-checks former-admin-checks tenant-write-checks secret-columns-checks crm-imob-checks crm-imob-seguranca-checks; do
+            echo "== $checagem"
+            "$V/postgres/bin/psql.exe" -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$PORTA_DO_BANCO" -U postgres -d postgres -f "supabase/ci/$checagem.sql"
+          done
+
+      - name: Ataques ao aplicativo pela rede
+        run: |
+          # Dados à parte: o roteiro cria o primeiro dono e trava logins de propósito.
+          node desktop/motor/iniciar.mjs --dados "$RUNNER_TEMP/dados-ataque" --porta 4830 --rede todos > "$RUNNER_TEMP/motor-ataque.log" 2>&1 &
+          for _ in $(seq 1 150); do sleep 2; grep -qE "no ar em|ERRO" "$RUNNER_TEMP/motor-ataque.log" 2>/dev/null && break; done
+          cat "$RUNNER_TEMP/motor-ataque.log"
+          node desktop/testes/seguranca.mjs "$RUNNER_TEMP/dados-ataque" 4830
+          # Quantos usuários e arquivos há, para comparar com o que volta do backup.
+          ler() { node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]))' "$1" "$2"; }
+          PGPASSWORD="$(ler "$RUNNER_TEMP/dados-ataque/config.json" senhaDoBanco)" "$V/postgres/bin/psql.exe" -X -At -h 127.0.0.1 \
+            -p "$(ler "$RUNNER_TEMP/dados-ataque/em-execucao.json" portaDoBanco)" -U postgres -d postgres \
+            -c "select (select count(*) from auth.users), (select count(*) from storage.objects)" | tee "$RUNNER_TEMP/contagem.txt"
+          # Só o porteiro atende a rede; banco e demais peças ficam neste computador.
+          netstat -ano | grep LISTENING > "$RUNNER_TEMP/portas.txt"
+          for programa in postgres postgrest auth node; do
+            for pid in $(tasklist //FI "IMAGENAME eq $programa.exe" //FO CSV //NH | cut -d'"' -f4 | grep -E '^[0-9]+$'); do
+              tr -d '\r' < "$RUNNER_TEMP/portas.txt" | awk -v pid="$pid" -v p="$programa" '$5 == pid { print p, $2 }'
+            done
+          done | sort -u | tee "$RUNNER_TEMP/abertas.txt"
+          grep -q "postgres 127.0.0.1:" "$RUNNER_TEMP/abertas.txt"
+          if grep -vE ' 127\.0\.0\.1:| \[::1\]:|:4830$' "$RUNNER_TEMP/abertas.txt"; then echo "há peça interna visível na rede"; exit 1; fi
+
+      - name: Mostrar os registros se algo falhou
+        if: failure()
+        run: |
+          for arquivo in "$RUNNER_TEMP/motor.log" "$RUNNER_TEMP"/dados/logs/*.log; do
+            [ -f "$arquivo" ] || continue
+            echo "===== $arquivo"
+            tail -40 "$arquivo" | cut -c1-400
+          done
+
+      - name: Desligar o CRM
+        if: always()
+        run: |
+          "$V/postgres/bin/pg_ctl.exe" stop -D "$RUNNER_TEMP/dados/banco" -m fast -w -t 30 || true
+          taskkill //F //IM node.exe //T || true
+          taskkill //F //IM postgrest.exe //T || true
+          taskkill //F //IM auth.exe //T || true
+
+      - name: Backup e restauração
+        run: |
+          "$V/postgres/bin/pg_ctl.exe" stop -D "$RUNNER_TEMP/dados-ataque/banco" -m fast -w -t 30 || true
+          rm -f "$RUNNER_TEMP/dados-ataque/banco/postmaster.pid"
+          node desktop/testes/copia-de-pasta.mjs "$RUNNER_TEMP/dados-ataque" "$RUNNER_TEMP/copia"
+          # O CRM tem de abrir com os dados que voltaram, e em pasta com acento e espaço.
+          D="$RUNNER_TEMP/copia/João da Silva/dados"
+          node desktop/motor/iniciar.mjs --dados "$D" --porta 4840 > "$RUNNER_TEMP/motor-copia.log" 2>&1 &
+          for _ in $(seq 1 150); do sleep 2; grep -qE "no ar em|ERRO" "$RUNNER_TEMP/motor-copia.log" 2>/dev/null && break; done
+          cat "$RUNNER_TEMP/motor-copia.log"
+          curl -sSf http://localhost:4840/api/health
+          ler() { node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]))' "$1" "$2"; }
+          PGPASSWORD="$(ler "$D/config.json" senhaDoBanco)" "$V/postgres/bin/psql.exe" -X -At -h 127.0.0.1 \
+            -p "$(ler "$D/em-execucao.json" portaDoBanco)" -U postgres -d postgres \
+            -c "select (select count(*) from auth.users), (select count(*) from storage.objects)" | diff "$RUNNER_TEMP/contagem.txt" -
+          echo "o CRM abriu com os dados restaurados"
+          "$V/postgres/bin/pg_ctl.exe" stop -D "$D/banco" -m fast -w -t 30 || true
+          taskkill //F //IM node.exe //T || true
+
+      - name: Instalador
+        run: |
+          cd desktop
+          npx electron-builder --win
+          # As provas acima usaram esta mesma pasta do sistema: nada do que elas geraram vai junto.
+          R=dist/win-unpacked/resources
+          ls "$R/standalone/server.js"
+          sobra="$(find "$R" \( -path '*/route-cache/*' -o -path '*/next-desktop/cache/*' -o -name 'config.json' -path '*/dados*' -o -name '.env*' -o -name '*.log' \) | head)"
+          if [ -n "$sobra" ]; then echo "resto de prova no pacote:"; echo "$sobra"; exit 1; fi
+          ls -la dist/*.exe
+
+      - name: Guardar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: desktop/dist/CRM-Imob-*-windows.exe
+          if-no-files-found: error
+
+      - name: Instalar e abrir o aplicativo instalado
+        shell: pwsh
+        run: |
+          $instalador = (Get-ChildItem desktop/dist/CRM-Imob-*-windows.exe | Select-Object -First 1).FullName
+          Write-Host "Instalando $instalador em modo silencioso"
+          Start-Process -FilePath $instalador -ArgumentList '/S' -Wait
+          Get-Process CRMImob -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter CRMImob.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { $exe = Get-ChildItem "$env:ProgramFiles" -Recurse -Filter CRMImob.exe -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not $exe) { throw "O instalador rodou, mas não achei o CRMImob.exe instalado." }
+          Write-Host "Instalado em $($exe.FullName)"
+          Get-ChildItem (Join-Path $exe.DirectoryName 'resources') | Select-Object -ExpandProperty Name
+          function Provar($programa, $dados, $porta) {
+            $env:CRM_DADOS = $dados
+            $env:CRM_PORTA = $porta
+            Start-Process -FilePath $programa
+            $pronto = $false
+            foreach ($i in 1..150) {
+              Start-Sleep -Seconds 2
+              try { $r = Invoke-WebRequest -Uri "http://localhost:$porta/api/health" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $pronto = $true; break } } catch {}
+            }
+            if (-not $pronto) { throw "O aplicativo em $programa não respondeu em 5 minutos." }
+            $login = Invoke-WebRequest -Uri "http://localhost:$porta/login" -UseBasicParsing
+            if ($login.Content -notmatch 'lang="pt') { throw "A tela de login do aplicativo instalado não está em português." }
+            Write-Host "Abriu o CRM em português a partir de $programa (primeira abertura em cerca de $($i * 2) s)."
+            Get-Process CRMImob -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 5
+          }
+          Provar $exe.FullName (Join-Path $env:RUNNER_TEMP 'dados-instalado') '4820'
+          # Usuário de Windows com acento no nome: programa e dados ficam em pasta com acento.
+          $casa = Join-Path $env:RUNNER_TEMP 'João da Conceição'
+          New-Item -ItemType Directory -Path $casa | Out-Null
+          Copy-Item $exe.DirectoryName (Join-Path $casa 'CRM Imob') -Recurse
+          Provar (Join-Path $casa 'CRM Imob/CRMImob.exe') (Join-Path $casa 'dados') '4822'
+
+      - name: Mostrar os registros do aplicativo instalado se falhou
+        if: failure()
+        run: |
+          for arquivo in "$RUNNER_TEMP"/dados-instalado/logs/*.log "$RUNNER_TEMP"/João*/dados/logs/*.log; do
+            [ -f "$arquivo" ] || continue
+            echo "===== $arquivo"
+            tail -30 "$arquivo" | cut -c1-400
+          done
+
+      - name: Guardar os registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registros
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/motor.log
+            ${{ runner.temp }}/dados/logs/
+            ${{ runner.temp }}/dados-instalado/logs/
+            ${{ runner.temp }}/copia/*/dados/logs/
+            ${{ runner.temp }}/João*/dados/logs/

@@ -1,0 +1,540 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./fundo.css";
+
+@custom-variant dark (&:is([data-mode="dark"] *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  --color-azul: var(--azul);
+  --color-azul-soft: var(--azul-soft);
+  --color-pill: var(--pill);
+  --color-window: var(--window);
+  --color-hairline: var(--hairline);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* Secondary card surface (tile / hover backgrounds) and the accent
+   * extras the Settings redesign leans on. The raw --primary-* vars
+   * already exist per-accent below; these mappings expose them (and
+   * --card-2) as Tailwind utilities: bg-card-2, bg-primary-soft,
+   * bg-primary-soft-2, hover:bg-primary-hover. */
+  --color-card-2: var(--card-2);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-2: var(--primary-soft-2);
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-serious: var(--status-serious);
+  --color-status-critical: var(--status-critical);
+  /* Raio concêntrico do design system: controle 8 a 10, item de lista 16, cartão 24. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+  --radius-4xl: 28px;
+}
+
+/* Tela densa do design system: corpo 15 px, nota 13 px, nada abaixo de 12 px. */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============================================================
+ * TEMA: design system da Dataceler, o mesmo do Estúdio de Marketing.
+ *
+ * Cinzas neutros, azul-marinho como identidade e um único azul de
+ * realce (foco, seleção, série em destaque). Superfícies de vidro
+ * translúcido sobre um fundo de dobras de luz (fundo.css).
+ *
+ * Uma dimensão só: o modo (claro / escuro), em
+ * `document.documentElement.dataset.mode`. Segue o sistema até a
+ * pessoa escolher pelo botão de tema (o script de boot em layout.tsx
+ * resolve antes da primeira pintura). `:root` carrega o claro.
+ * ============================================================ */
+
+:root,
+html[data-mode="light"] {
+  color-scheme: light;
+  --app: #eef1f6;
+  --background: #eef1f6;
+  --foreground: #111111;
+  --card: rgba(255, 255, 255, 0.62);
+  --card-2: rgba(255, 255, 255, 0.86);
+  --card-foreground: #111111;
+  --window: #fbfcfe;
+  --popover: #fbfcfe;
+  --popover-foreground: #111111;
+  --secondary: rgba(118, 118, 128, 0.12);
+  --secondary-foreground: #111111;
+  --muted: rgba(118, 118, 128, 0.12);
+  --muted-foreground: #5f5f65;
+  --accent: rgba(118, 118, 128, 0.14);
+  --accent-foreground: #111111;
+  --destructive: #d70015;
+  --border: rgba(11, 27, 54, 0.1);
+  --hairline: rgba(11, 27, 54, 0.1);
+  --input: rgba(118, 118, 128, 0.3);
+  --radius: 0.625rem;
+
+  --primary: #0b1b36;
+  --primary-foreground: #ffffff;
+  --primary-hover: #1a2a45;
+  --primary-soft: rgba(11, 27, 54, 0.06);
+  --primary-soft-2: rgba(11, 27, 54, 0.11);
+  --azul: #2f6fe4;
+  --azul-soft: rgba(47, 111, 228, 0.12);
+  --ring: #2f6fe4;
+
+  --chart-1: #2f6fe4;
+  --chart-2: #86868b;
+  --chart-3: #a9a9af;
+  --chart-4: #c7c7cc;
+  --chart-5: #dcdce0;
+
+  --sidebar: rgba(255, 255, 255, 0.5);
+  --sidebar-foreground: #111111;
+  --sidebar-primary: #0b1b36;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(118, 118, 128, 0.12);
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: rgba(11, 27, 54, 0.1);
+  --sidebar-ring: #2f6fe4;
+
+  --status-good: #1d7a34;
+  --status-warning: #b83000;
+  --status-serious: #b83000;
+  --status-critical: #d70015;
+
+  /* vidro */
+  --glass-border: rgba(255, 255, 255, 0.75);
+  --glass-shine: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px -16px rgba(16, 24, 40, 0.18);
+  --float-shadow: 0 2px 8px -2px rgba(16, 24, 40, 0.08), 0 24px 56px -20px rgba(11, 27, 54, 0.32);
+  --pill: rgba(255, 255, 255, 0.92);
+  --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.07), 0 2px 8px -2px rgba(0, 0, 0, 0.1);
+  --edge-1: rgba(255, 255, 255, 1);
+  --edge-2: rgba(255, 255, 255, 0.7);
+  --scrim: rgba(11, 27, 54, 0.36);
+
+  /* Ponte para cor fixa herdada da base (text-red-400, bg-amber-500/10...):
+     cada família aponta para o estado do design system, legível no claro. */
+  --state-error: #d70015;
+  --state-ok: #1d7a34;
+  --state-warn: #b83000;
+  --state-info: #2f6fe4;
+  --state-info-ink: #1f4fae;
+}
+
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --app: #07090d;
+  --background: #07090d;
+  --foreground: #fcfcfc;
+  --card: rgba(255, 255, 255, 0.05);
+  --card-2: rgba(255, 255, 255, 0.09);
+  --card-foreground: #fcfcfc;
+  --window: #15181f;
+  --popover: #15181f;
+  --popover-foreground: #fcfcfc;
+  --secondary: rgba(255, 255, 255, 0.09);
+  --secondary-foreground: #fcfcfc;
+  --muted: rgba(255, 255, 255, 0.09);
+  --muted-foreground: #a9a9af;
+  --accent: rgba(255, 255, 255, 0.12);
+  --accent-foreground: #fcfcfc;
+  --destructive: #ff6961;
+  --border: rgba(255, 255, 255, 0.12);
+  --hairline: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.2);
+
+  /* O marinho some sobre o fundo escuro: o destaque vira o texto. */
+  --primary: #fcfcfc;
+  --primary-foreground: #111111;
+  --primary-hover: #e4e4e7;
+  --primary-soft: rgba(255, 255, 255, 0.08);
+  --primary-soft-2: rgba(255, 255, 255, 0.14);
+  --azul: #2f6fe4;
+  --azul-soft: rgba(47, 111, 228, 0.2);
+  --ring: #2f6fe4;
+
+  --chart-1: #2f6fe4;
+  --chart-2: #8e8e93;
+  --chart-3: #636366;
+  --chart-4: #48484a;
+  --chart-5: #3a3a3c;
+
+  --sidebar: rgba(255, 255, 255, 0.05);
+  --sidebar-foreground: #fcfcfc;
+  --sidebar-primary: #fcfcfc;
+  --sidebar-primary-foreground: #111111;
+  --sidebar-accent: rgba(255, 255, 255, 0.09);
+  --sidebar-accent-foreground: #fcfcfc;
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-ring: #2f6fe4;
+
+  --status-good: #30db5b;
+  --status-warning: #ffb340;
+  --status-serious: #ffb340;
+  --status-critical: #ff6961;
+
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-shine: rgba(255, 255, 255, 0.15);
+  --glass-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
+  --float-shadow: 0 32px 72px -24px rgba(0, 0, 0, 0.8);
+  --pill: rgba(255, 255, 255, 0.14);
+  --pill-shadow: none;
+  --edge-1: rgba(255, 255, 255, 0.42);
+  --edge-2: rgba(255, 255, 255, 0.16);
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  --state-error: #ff6961;
+  --state-ok: #30db5b;
+  --state-warn: #ffb340;
+  --state-info: #2f6fe4;
+  --state-info-ink: #8fb3f6;
+}
+
+/* Ponte de cor: as classes de paleta que vieram da base passam a usar os
+   estados do design system, nos dois temas. Vermelho é erro, âmbar e laranja
+   são alerta, verde é sucesso, azul é o realce. As famílias de categoria
+   (roxo, rosa, ciano) ficam com o próprio matiz, só ajustado para leitura. */
+:root {
+  --color-red-100: var(--state-error);
+  --color-red-200: var(--state-error);
+  --color-red-300: var(--state-error);
+  --color-red-400: var(--state-error);
+  --color-red-500: var(--state-error);
+  --color-red-600: var(--state-error);
+  --color-red-700: var(--state-error);
+  --color-rose-400: var(--state-error);
+  --color-red-900: color-mix(in srgb, var(--state-error) 16%, transparent);
+  --color-red-950: color-mix(in srgb, var(--state-error) 12%, transparent);
+
+  --color-amber-100: var(--state-warn);
+  --color-amber-200: var(--state-warn);
+  --color-amber-300: var(--state-warn);
+  --color-amber-400: var(--state-warn);
+  --color-amber-500: var(--state-warn);
+  --color-amber-600: var(--state-warn);
+  --color-amber-700: var(--state-warn);
+  --color-amber-950: color-mix(in srgb, var(--state-warn) 12%, transparent);
+  --color-yellow-400: var(--state-warn);
+  --color-yellow-500: var(--state-warn);
+  --color-yellow-600: var(--state-warn);
+  --color-orange-400: var(--state-warn);
+  --color-orange-500: var(--state-warn);
+  --color-orange-600: var(--state-warn);
+
+  --color-emerald-200: var(--state-ok);
+  --color-emerald-300: var(--state-ok);
+  --color-emerald-400: var(--state-ok);
+  --color-emerald-500: var(--state-ok);
+  --color-emerald-600: var(--state-ok);
+  --color-emerald-700: var(--state-ok);
+  --color-emerald-950: color-mix(in srgb, var(--state-ok) 12%, transparent);
+  --color-lime-500: var(--state-ok);
+  --color-teal-300: var(--state-ok);
+  --color-teal-400: var(--state-ok);
+  --color-teal-500: var(--state-ok);
+  --color-teal-600: var(--state-ok);
+
+  --color-blue-300: var(--state-info-ink);
+  --color-blue-400: var(--state-info-ink);
+  --color-blue-500: var(--state-info);
+  --color-blue-600: var(--state-info);
+  --color-blue-800: var(--state-info-ink);
+  --color-sky-300: var(--state-info-ink);
+  --color-sky-400: var(--state-info-ink);
+  --color-sky-500: var(--state-info);
+  --color-indigo-400: var(--state-info-ink);
+  --color-indigo-500: var(--state-info);
+  --color-cyan-300: var(--state-info-ink);
+  --color-cyan-400: var(--state-info-ink);
+  --color-cyan-500: var(--state-info);
+
+  --color-slate-500: var(--muted-foreground);
+  --color-slate-600: var(--muted-foreground);
+  --color-slate-700: var(--input);
+}
+html[data-mode="light"] {
+  --color-purple-300: #6d3fc4;
+  --color-purple-400: #6d3fc4;
+  --color-violet-500: #6d3fc4;
+  --color-fuchsia-400: #a3278f;
+  --color-pink-300: #b0246b;
+  --color-pink-400: #b0246b;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+    outline-color: var(--ring);
+  }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent;
+  }
+  body {
+    @apply text-foreground;
+    background: var(--app);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    letter-spacing: -0.006em;
+    caret-color: var(--azul);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Fundo: dobras de luz nos tons da marca, atrás de tudo (scripts/fundo.mjs).
+     É o que o vidro tem para desfocar. Não se mexe. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--app) var(--fundo) center / cover no-repeat;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--azul) 26%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--azul);
+    outline-offset: 3px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    letter-spacing: -0.018em;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--foreground) 22%, transparent) padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .recharts-cartesian-axis-tick-value {
+    fill: var(--muted-foreground);
+  }
+  /* Em tela de toque, tudo que se toca tem 44 px. */
+  @media (pointer: coarse) {
+    [data-slot="button"]:not([data-size^="icon"]),
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="tabs-trigger"] {
+      min-height: 44px;
+    }
+    [data-slot="button"][data-size^="icon"] {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+}
+
+/* Vidro: translúcido sobre o fundo com brilho, borda de 1 px que pega luz
+   em cima. Para o que agrupa (cartão, painel). Item de lista dentro dele
+   usa bg-card-2, sem desfoque. */
+@utility glass {
+  background: var(--card);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-shine),
+    var(--glass-shadow);
+}
+
+/* Vidro do que flutua sobre o conteúdo: menu, barras do celular. */
+@utility glass-float {
+  position: relative;
+  background: var(--sidebar);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-shine),
+    var(--glass-shadow);
+}
+
+/* Barras do celular: passam por cima de conteúdo que rola, então são quase
+   opacas para o texto de baixo não atrapalhar a leitura. */
+@utility glass-bar {
+  background: color-mix(in srgb, var(--window) 88%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    var(--float-shadow);
+}
+
+/* Janela: diálogo, menu suspenso, folha. Opaca, com sombra longa. */
+@utility window {
+  background: var(--window);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    var(--float-shadow);
+}
+
+/* Etiqueta do design system: só sob número e sobre foto. */
+@utility label-caps {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Pílula que desliza até o item ativo (components/layout/sliding-pill.tsx). */
+.sliding-pill {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 14px;
+  background: var(--pill);
+  box-shadow:
+    var(--pill-shadow),
+    inset 0 1px 0 var(--glass-shine),
+    inset 0 0 0 1px var(--glass-border);
+}
+[data-pill-track] > [data-pill-item] {
+  position: relative;
+  z-index: 1;
+}
+
+/* Troca de tema: o tema novo abre num círculo a partir do botão. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Título de página: 30 px, peso 600, letras juntas, na cor de destaque. */
+@utility page-title {
+  font-family: var(--font-heading);
+  font-size: 1.875rem;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  color: var(--primary);
+  text-wrap: balance;
+  @media (max-width: 640px) {
+    font-size: 1.625rem;
+  }
+}
+
+/* Subtítulo de página: uma frase, no máximo 62 caracteres por linha. */
+@utility page-lead {
+  margin-top: 0.375rem;
+  max-width: 62ch;
+  text-wrap: pretty;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* Título de seção dentro da página. */
+@utility section-title {
+  font-family: var(--font-heading);
+  font-size: 1.1875rem;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  color: var(--foreground);
+}
+
+/* Campo nativo (select, input de data) no mesmo desenho do <Input>. */
+@utility field {
+  height: 2.5rem;
+  min-width: 0;
+  border-radius: 10px;
+  border: 1px solid var(--input);
+  background-color: var(--card-2);
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--foreground);
+  outline-offset: 1px;
+  transition: border-color 200ms;
+  &:focus-visible {
+    border-color: var(--azul);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  @media (pointer: coarse) {
+    height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+
+/* Seletor nativo: a seta é desenhada por nós, na cor do texto secundário. */
+@utility field-select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2386868b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  text-overflow: ellipsis;
+}

@@ -1,0 +1,23 @@
+name: Algo não funciona
+description: O que aconteceu e como repetir
+body:
+  - type: markdown
+    attributes:
+      value: "Não coloque nome, telefone, conversa nem documento de cliente. Falha de segurança vai por [aviso particular](https://github.com/dataceler/crm-imobiliaria/security/advisories/new)."
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu, e o que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para repetir
+    validations:
+      required: true
+  - type: input
+    id: ambiente
+    attributes:
+      label: Versão do CRM e do sistema
+      placeholder: "0.1.0, macOS 15 ou Windows 11"

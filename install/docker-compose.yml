@@ -1,0 +1,772 @@
+# CRM Imob: instalação completa em um computador só (aplicativo, banco e arquivos).
+#
+# Origem: adaptado do docker-compose de auto-hospedagem do Supabase, licença Apache-2.0
+#   https://github.com/supabase/supabase/blob/master/docker/docker-compose.yml
+#   https://github.com/supabase/supabase/blob/master/docker/volumes/api/kong.yml
+# Ficaram de fora, de propósito: analytics (logflare), vector, edge functions, imgproxy e
+# supavisor. O aplicativo não usa nenhum deles.
+#
+# Não rode este arquivo direto na primeira vez: use ./install.sh, que gera os segredos, grava
+# o .env e aplica as migrações na ordem certa. Depois de instalado, os comandos de sempre
+# funcionam dentro desta pasta: docker compose ps, docker compose logs -f app, docker compose
+# restart app.
+#
+# Como o endereço funciona (leia antes de mexer):
+#   - O navegador fala com UM endereço só, o PUBLIC_URL. O gateway (kong) recebe tudo nele:
+#     /auth/v1, /rest/v1, /realtime/v1 e /storage/v1 vão para o Supabase; o resto vai para o
+#     aplicativo.
+#   - O Next.js grava NEXT_PUBLIC_SUPABASE_URL dentro do pacote na construção, e o servidor
+#     do aplicativo usa esse mesmo endereço de dentro do contêiner. Por isso o PUBLIC_URL
+#     precisa chegar ao gateway também de dentro da rede do Docker:
+#       * http://localhost:PORTA    -> a "ponte" no comando do serviço app (ver abaixo);
+#       * http://nome:PORTA         -> apelido de rede no kong (GATEWAY_ALIAS);
+#       * http://IP-da-rede:PORTA   -> sai pelo computador e volta pela porta publicada;
+#       * https://dominio com Caddy -> apelido de rede no caddy (APP_DOMAIN).
+#   - Mudou o PUBLIC_URL? Rode ./install.sh --url NOVO_ENDERECO, que reconstrói o aplicativo.
+#
+# Versões das imagens: as mesmas em que as migrações foram testadas (Supabase CLI local).
+# Exige Docker Compose 2.24 ou mais novo (bloco "configs" com conteúdo embutido).
+
+name: crm-imob-instalacao
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  # --------------------------------------------------------------------------------------
+  # Banco de dados (Postgres do Supabase)
+  # --------------------------------------------------------------------------------------
+  db:
+    image: public.ecr.aws/supabase/postgres:17.6.1.043
+    restart: unless-stopped
+    <<: *logs
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - log_min_messages=fatal
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: "5432"
+      POSTGRES_PORT: "5432"
+      PGPASSWORD: ${POSTGRES_PASSWORD:?rode ./install.sh para gerar o .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_SECRET: ${JWT_SECRET:?rode ./install.sh para gerar o .env}
+      JWT_EXP: "3600"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Guarda a chave do pgsodium entre reinícios.
+      - db-config:/etc/postgresql-custom
+    configs:
+      # A imagem roda este arquivo uma vez, ao criar o banco, depois dos scripts dela.
+      - source: db-pos-instalacao
+        target: /etc/postgresql.schema.sql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1", "-p", "5432"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # --------------------------------------------------------------------------------------
+  # Login e usuários (GoTrue)
+  # --------------------------------------------------------------------------------------
+  auth:
+    image: public.ecr.aws/supabase/gotrue:v2.200.0
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: ${PUBLIC_URL:?rode ./install.sh para gerar o .env}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: ${PUBLIC_URL}
+      GOTRUE_URI_ALLOW_LIST: ${PUBLIC_URL}/**
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_ISSUER: ${PUBLIC_URL}/auth/v1
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      # Sem servidor de e-mail, o cadastro já entra confirmado. Com SMTP configurado no .env,
+      # troque MAILER_AUTOCONFIRM para false se quiser exigir a confirmação por e-mail.
+      GOTRUE_MAILER_AUTOCONFIRM: ${MAILER_AUTOCONFIRM:-true}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-nao-responda@example.invalid}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-CRM Imob}
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      # Senha curta não entra, trocar a senha pede a atual, e sessão parada há 30 dias expira.
+      GOTRUE_PASSWORD_MIN_LENGTH: "10"
+      GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD: "true"
+      GOTRUE_SESSIONS_INACTIVITY_TIMEOUT: 720h
+      # Sem este cabeçalho o serviço não limita nada. Quem o preenche é o gateway.
+      GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "3000"
+      # Conta nova só para o primeiro dono ou para quem tem convite (migração 910).
+      GOTRUE_HOOK_BEFORE_USER_CREATED_ENABLED: "true"
+      GOTRUE_HOOK_BEFORE_USER_CREATED_URI: pg-functions://postgres/public/crm_confere_cadastro
+
+  # --------------------------------------------------------------------------------------
+  # API do banco (PostgREST)
+  # --------------------------------------------------------------------------------------
+  rest:
+    image: public.ecr.aws/supabase/postgrest:v13.0.7
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["postgrest"]
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public,graphql_public
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
+      PGRST_APP_SETTINGS_JWT_EXP: "3600"
+      # A API não publica o mapa das tabelas e funções.
+      PGRST_OPENAPI_MODE: disabled
+
+  # --------------------------------------------------------------------------------------
+  # Atualização em tempo real (conversas e avisos na tela)
+  # --------------------------------------------------------------------------------------
+  realtime:
+    image: public.ecr.aws/supabase/realtime:v2.63.0
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      default:
+        # O Realtime descobre o "tenant" pelo primeiro pedaço do nome do host.
+        aliases:
+          - realtime-dev
+    healthcheck:
+      test: ["CMD", "curl", "-sSfL", "--head", "-o", "/dev/null", "-H", "Host:realtime-dev", "http://127.0.0.1:4000/api/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    environment:
+      PORT: "4000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: supabase_admin
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: postgres
+      DB_AFTER_CONNECT_QUERY: "SET search_path TO _realtime"
+      DB_ENC_KEY: ${REALTIME_DB_ENC_KEY:?rode ./install.sh para gerar o .env}
+      API_JWT_SECRET: ${JWT_SECRET}
+      METRICS_JWT_SECRET: ${JWT_SECRET}
+      SECRET_KEY_BASE: ${REALTIME_SECRET_KEY_BASE:?rode ./install.sh para gerar o .env}
+      ERL_AFLAGS: -proto_dist inet_tcp
+      DNS_NODES: "''"
+      RLIMIT_NOFILE: "10000"
+      APP_NAME: realtime
+      SEED_SELF_HOST: "true"
+      RUN_JANITOR: "true"
+
+  # --------------------------------------------------------------------------------------
+  # Arquivos (fotos, áudios e anexos), gravados em disco neste computador
+  # --------------------------------------------------------------------------------------
+  # Segurança: não volte para antes da v1.105.1. As anteriores têm falhas públicas graves, entre
+  # elas envio e troca de arquivo sem login (GHSA-8rrf-w776-x75g).
+  storage:
+    image: public.ecr.aws/supabase/storage-api:v1.112.46
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+      rest:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:5000/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    environment:
+      ANON_KEY: ${ANON_KEY:?rode ./install.sh para gerar o .env}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY:?rode ./install.sh para gerar o .env}
+      POSTGREST_URL: http://rest:3000
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      FILE_SIZE_LIMIT: "52428800"
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: stub
+      REGION: stub
+      GLOBAL_S3_BUCKET: stub
+      TUS_URL_PATH: /storage/v1/upload/resumable
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+      EXPOSE_DOCS: "false"
+      # Arquivo enviado por terceiro abre no mesmo endereço do CRM: sem script, isolado.
+      RESPONSE_ACTIVE_CONTENT_SANDBOX_ENABLED: "true"
+    volumes:
+      - storage-data:/var/lib/storage
+
+  # --------------------------------------------------------------------------------------
+  # Gateway: a única porta aberta. Reparte o que chega entre o Supabase e o aplicativo.
+  # --------------------------------------------------------------------------------------
+  kong:
+    image: public.ecr.aws/supabase/kong:2.8.1
+    restart: unless-stopped
+    <<: *logs
+    ports:
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:?rode ./install.sh para gerar o .env}:${APP_PORT}"
+    networks:
+      default:
+        aliases:
+          - ${GATEWAY_ALIAS:-gateway}
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_PLUGINS: request-transformer,response-transformer,cors,key-auth,acl,rate-limiting
+      # Um processo basta para uma imobiliária e economiza memória (o padrão é um por núcleo).
+      KONG_NGINX_WORKER_PROCESSES: "1"
+      # Cabeçalhos grandes (o cookie de sessão do aplicativo passa de 4 KB com facilidade).
+      KONG_NGINX_HTTP_LARGE_CLIENT_HEADER_BUFFERS: 8 32k
+      KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
+      KONG_NGINX_PROXY_PROXY_BUFFERS: 64 160k
+      # Ouve, dentro da rede, na mesma porta do endereço público (ver o cabeçalho).
+      KONG_PROXY_LISTEN: 0.0.0.0:${APP_PORT}
+      KONG_ADMIN_LISTEN: "off"
+      # Só confia nos cabeçalhos X-Forwarded-* quando há um proxy na frente (Caddy ou túnel).
+      # O install.sh preenche isto quando o endereço é https.
+      KONG_TRUSTED_IPS: ${GATEWAY_TRUSTED_IPS:-}
+      KONG_REAL_IP_HEADER: X-Forwarded-For
+      KONG_REAL_IP_RECURSIVE: "on"
+    configs:
+      - source: kong
+        target: /home/kong/kong.yml
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # --------------------------------------------------------------------------------------
+  # O aplicativo (Next.js), construído pelo Dockerfile da raiz do repositório
+  # --------------------------------------------------------------------------------------
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        # Gravados no pacote na construção. Os três apontam para o endereço público.
+        NEXT_PUBLIC_SUPABASE_URL: ${PUBLIC_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+        NEXT_PUBLIC_SITE_URL: ${PUBLIC_URL}
+        NEXT_PUBLIC_APP_LOCALE: ${APP_LOCALE:-pt}
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      kong:
+        condition: service_started
+      rest:
+        condition: service_started
+    # Ponte: o servidor do Next chama o Supabase pelo endereço público. Quando esse endereço
+    # é http://localhost:PORTA, "localhost" aqui dentro é o próprio contêiner. As linhas
+    # abaixo abrem localhost:PORTA dentro do contêiner e repassam para o gateway. Depois
+    # sobem o servidor normal do Next (o mesmo "node server.js" do Dockerfile).
+    command:
+      - node
+      - -e
+      - |
+        const net = require('node:net');
+        const porta = Number(process.env.GATEWAY_PORT);
+        const repassar = (cliente) => {
+          const gateway = net.connect(porta, 'kong');
+          cliente.on('error', () => gateway.destroy());
+          gateway.on('error', () => cliente.destroy());
+          cliente.on('close', () => gateway.destroy());
+          gateway.on('close', () => cliente.destroy());
+          cliente.pipe(gateway).pipe(cliente);
+        };
+        for (const endereco of ['127.0.0.1', '::1']) {
+          net.createServer(repassar)
+            .on('error', (erro) => {
+              if (endereco === '127.0.0.1') console.error('[ponte] ' + erro.message);
+            })
+            .listen(porta, endereco);
+        }
+        require('/app/server.js');
+    environment:
+      # Porta interna do Next. Diferente de 3000 para a ponte poder usar qualquer porta.
+      PORT: "13000"
+      HOSTNAME: 0.0.0.0
+      GATEWAY_PORT: ${APP_PORT}
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?rode ./install.sh para gerar o .env}
+      ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:-}
+      AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET:?rode ./install.sh para gerar o .env}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      META_APP_ID: ${META_APP_ID:-}
+      META_API_VERSION: ${META_API_VERSION:-}
+      TRUSTED_CLIENT_IP_HEADER: ${TRUSTED_CLIENT_IP_HEADER:-x-real-ip}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:13000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+  # --------------------------------------------------------------------------------------
+  # Agendador: a cada minuto chama as rotas de rotina do aplicativo.
+  # Usa a mesma imagem base do Dockerfile (nada a mais para baixar). Uma rota que ainda não
+  # existe (404) ou que falha não derruba o agendador: ele só registra quando o estado muda.
+  # --------------------------------------------------------------------------------------
+  agendador:
+    image: node:22-alpine
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      CRON_ALVO: http://app:13000
+      CRON_ROTAS: ${CRON_ROTAS:-/api/automations/cron /api/leads/cron}
+      CRON_INTERVALO_SEGUNDOS: ${CRON_INTERVALO_SEGUNDOS:-60}
+      AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET}
+    command:
+      - node
+      - -e
+      - |
+        process.on('SIGTERM', () => process.exit(0));
+        process.on('SIGINT', () => process.exit(0));
+        const alvo = process.env.CRON_ALVO;
+        const rotas = (process.env.CRON_ROTAS || '').split(/\s+/).filter(Boolean);
+        const intervalo = Math.max(10, Number(process.env.CRON_INTERVALO_SEGUNDOS) || 60) * 1000;
+        const segredo = process.env.AUTOMATION_CRON_SECRET || '';
+        const ultimo = {};
+        const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+        const chamar = async (rota) => {
+          let estado;
+          try {
+            const resposta = await fetch(alvo + rota, {
+              headers: { 'x-cron-secret': segredo },
+              signal: AbortSignal.timeout(55000),
+            });
+            await resposta.arrayBuffer().catch(() => {});
+            estado = 'HTTP ' + resposta.status;
+          } catch (erro) {
+            estado = 'sem resposta (' + ((erro.cause && erro.cause.code) || erro.name) + ')';
+          }
+          if (ultimo[rota] !== estado) {
+            console.log(new Date().toISOString() + ' ' + rota + ' -> ' + estado);
+            ultimo[rota] = estado;
+          }
+        };
+        (async () => {
+          console.log('agendador: ' + rotas.join(', ') + ' a cada ' + intervalo / 1000 + 's');
+          for (;;) {
+            const inicio = Date.now();
+            for (const rota of rotas) await chamar(rota);
+            await esperar(Math.max(1000, intervalo - (Date.now() - inicio)));
+          }
+        })();
+
+  # --------------------------------------------------------------------------------------
+  # OPCIONAL: HTTPS automático com domínio próprio.
+  # Liga com COMPOSE_PROFILES=https no .env (o install.sh faz isso quando o endereço é
+  # https://dominio e você escolhe o Caddy). Precisa das portas 80 e 443 abertas para a
+  # internet e do domínio apontando para este computador.
+  # --------------------------------------------------------------------------------------
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      kong:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    networks:
+      default:
+        # Dentro da rede do Docker, o domínio aponta para o Caddy (ver o cabeçalho).
+        aliases:
+          - ${APP_DOMAIN:-crm-imob.invalid}
+    configs:
+      - source: caddy
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # --------------------------------------------------------------------------------------
+  # OPCIONAL: painel do Supabase (Studio), para quem dá suporte olhar o banco.
+  # Liga com: docker compose --profile studio up -d studio
+  # Abre só neste computador (127.0.0.1) e não tem senha própria: não exponha na rede.
+  # --------------------------------------------------------------------------------------
+  studio:
+    profiles: ["studio"]
+    image: public.ecr.aws/supabase/studio:2025.11.10-sha-5291fe3
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      meta:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-8083}:3000"
+    environment:
+      HOSTNAME: 0.0.0.0
+      STUDIO_PG_META_URL: http://meta:8080
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DEFAULT_ORGANIZATION_NAME: CRM Imob
+      DEFAULT_PROJECT_NAME: CRM Imob
+      SUPABASE_URL: http://kong:${APP_PORT}
+      SUPABASE_PUBLIC_URL: ${PUBLIC_URL}
+      SUPABASE_ANON_KEY: ${ANON_KEY}
+      SUPABASE_SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      NEXT_PUBLIC_ENABLE_LOGS: "false"
+
+  meta:
+    profiles: ["studio"]
+    image: public.ecr.aws/supabase/postgres-meta:v0.93.1
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PG_META_PORT: "8080"
+      PG_META_DB_HOST: db
+      PG_META_DB_PORT: "5432"
+      PG_META_DB_NAME: postgres
+      PG_META_DB_USER: supabase_admin
+      PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+volumes:
+  db-data:
+  db-config:
+  storage-data:
+  caddy-data:
+  caddy-config:
+
+configs:
+  # Senhas dos papéis internos, segredo JWT e esquema do Realtime. Roda uma única vez, na
+  # criação do banco. ($$ é o jeito de escrever um $ literal em arquivo do Compose.)
+  db-pos-instalacao:
+    content: |
+      \set pgpass `echo "$$POSTGRES_PASSWORD"`
+      \set jwt_secret `echo "$$JWT_SECRET"`
+      \set jwt_exp `echo "$$JWT_EXP"`
+
+      ALTER DATABASE postgres SET "app.settings.jwt_secret" TO :'jwt_secret';
+      ALTER DATABASE postgres SET "app.settings.jwt_exp" TO :'jwt_exp';
+
+      SELECT format('ALTER ROLE %I WITH PASSWORD %L', papel, :'pgpass')
+      FROM unnest(ARRAY[
+        'postgres',
+        'authenticator',
+        'pgbouncer',
+        'supabase_auth_admin',
+        'supabase_storage_admin',
+        'supabase_replication_admin',
+        'supabase_read_only_user'
+      ]) AS papel
+      WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = papel)
+      \gexec
+
+      CREATE SCHEMA IF NOT EXISTS _realtime;
+      ALTER SCHEMA _realtime OWNER TO postgres;
+
+  # Rotas do gateway. As chaves entram aqui pelo .env, na hora de subir.
+  kong:
+    content: |
+      _format_version: "2.1"
+      _transform: true
+
+      consumers:
+        - username: anon
+          keyauth_credentials:
+            - key: ${ANON_KEY}
+        - username: service_role
+          keyauth_credentials:
+            - key: ${SERVICE_ROLE_KEY}
+
+      acls:
+        - consumer: anon
+          group: anon
+        - consumer: service_role
+          group: admin
+
+      services:
+        # Links de e-mail e retornos de login: abertos, sem chave.
+        - name: auth-v1-open
+          url: http://auth:9999/verify
+          routes:
+            - name: auth-v1-open
+              strip_path: true
+              paths:
+                - /auth/v1/verify
+          plugins:
+            - name: cors
+        - name: auth-v1-open-callback
+          url: http://auth:9999/callback
+          routes:
+            - name: auth-v1-open-callback
+              strip_path: true
+              paths:
+                - /auth/v1/callback
+          plugins:
+            - name: cors
+        - name: auth-v1-open-authorize
+          url: http://auth:9999/authorize
+          routes:
+            - name: auth-v1-open-authorize
+              strip_path: true
+              paths:
+                - /auth/v1/authorize
+          plugins:
+            - name: cors
+
+        # Entrada com senha: poucas tentativas por aparelho, para ninguém testar senha em série.
+        - name: auth-v1-token
+          url: http://auth:9999/token
+          routes:
+            - name: auth-v1-token
+              strip_path: true
+              paths:
+                - /auth/v1/token
+          plugins:
+            - name: cors
+            - name: rate-limiting
+              config:
+                minute: 30
+                hour: 300
+                limit_by: ip
+                policy: local
+            - name: key-auth
+              config:
+                hide_credentials: false
+            - name: acl
+              config:
+                hide_groups_header: true
+                allow:
+                  - admin
+                  - anon
+
+        # Login e usuários.
+        - name: auth-v1
+          url: http://auth:9999/
+          routes:
+            - name: auth-v1-all
+              strip_path: true
+              paths:
+                - /auth/v1/
+          plugins:
+            - name: cors
+            # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
+            - name: response-transformer
+              config:
+                remove:
+                  headers:
+                    - Cache-Control
+                add:
+                  headers:
+                    - "Cache-Control:no-store"
+            - name: key-auth
+              config:
+                hide_credentials: false
+            - name: acl
+              config:
+                hide_groups_header: true
+                allow:
+                  - admin
+                  - anon
+
+        # API do banco.
+        - name: rest-v1
+          url: http://rest:3000/
+          routes:
+            - name: rest-v1-all
+              strip_path: true
+              paths:
+                - /rest/v1/
+          plugins:
+            - name: cors
+            # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
+            - name: response-transformer
+              config:
+                remove:
+                  headers:
+                    - Cache-Control
+                add:
+                  headers:
+                    - "Cache-Control:no-store"
+            # O navegador manda os cookies do aplicativo para tudo que está no mesmo endereço.
+            # O Supabase não usa cookie, e o Realtime recusa cabeçalho grande (erro 431):
+            # o cookie fica no gateway.
+            - name: request-transformer
+              config:
+                remove:
+                  headers:
+                    - cookie
+            - name: key-auth
+              config:
+                hide_credentials: true
+            - name: acl
+              config:
+                hide_groups_header: true
+                allow:
+                  - admin
+                  - anon
+
+        # Tempo real (websocket e API).
+        - name: realtime-v1-ws
+          url: http://realtime-dev:4000/socket
+          protocol: ws
+          routes:
+            - name: realtime-v1-ws
+              strip_path: true
+              paths:
+                - /realtime/v1/
+          plugins:
+            - name: cors
+            - name: request-transformer
+              config:
+                remove:
+                  headers:
+                    - cookie
+            - name: key-auth
+              config:
+                hide_credentials: false
+            - name: acl
+              config:
+                hide_groups_header: true
+                allow:
+                  - admin
+                  - anon
+        - name: realtime-v1-rest
+          url: http://realtime-dev:4000/api
+          protocol: http
+          routes:
+            - name: realtime-v1-rest
+              strip_path: true
+              paths:
+                - /realtime/v1/api
+          plugins:
+            - name: cors
+            - name: request-transformer
+              config:
+                remove:
+                  headers:
+                    - cookie
+            - name: key-auth
+              config:
+                hide_credentials: false
+            - name: acl
+              config:
+                hide_groups_header: true
+                allow:
+                  - admin
+                  - anon
+
+        # Arquivos. Sem chave no gateway: o próprio serviço confere o token ou a assinatura
+        # do link.
+        # Só os dois caminhos que o CRM usa. O resto do serviço (envio retomável, S3, métricas)
+        # não aparece para fora.
+        - name: storage-v1-object
+          url: http://storage:5000/object
+          routes:
+            - name: storage-v1-object
+              strip_path: true
+              paths:
+                - /storage/v1/object
+          plugins:
+            - name: cors
+            # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
+            - name: response-transformer
+              config:
+                remove:
+                  headers:
+                    - Cache-Control
+                add:
+                  headers:
+                    - "Cache-Control:no-store"
+            - name: request-transformer
+              config:
+                remove:
+                  headers:
+                    - cookie
+        - name: storage-v1-bucket
+          url: http://storage:5000/bucket
+          routes:
+            - name: storage-v1-bucket
+              strip_path: true
+              paths:
+                - /storage/v1/bucket
+          plugins:
+            - name: cors
+            # Cliente, conversa e arquivo não ficam no disco do navegador depois que a pessoa sai.
+            - name: response-transformer
+              config:
+                remove:
+                  headers:
+                    - Cache-Control
+                add:
+                  headers:
+                    - "Cache-Control:no-store"
+            - name: request-transformer
+              config:
+                remove:
+                  headers:
+                    - cookie
+
+        # Todo o resto é o aplicativo.
+        - name: app
+          url: http://app:13000/
+          read_timeout: 120000
+          write_timeout: 120000
+          routes:
+            - name: app-all
+              strip_path: false
+              preserve_host: true
+              response_buffering: false
+              paths:
+                - /
+
+  # HTTPS automático: o Caddy pede e renova o certificado sozinho.
+  caddy:
+    content: |
+      ${APP_DOMAIN:-crm-imob.invalid} {
+          reverse_proxy kong:${APP_PORT}
+      }

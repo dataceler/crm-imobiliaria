@@ -1,0 +1,6 @@
+# Os scripts rodam em bash (Linux, Mac e WSL). Fim de linha do Windows (CRLF) quebra todos
+# eles, então aqui tudo é sempre LF, em qualquer máquina.
+* text=auto eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+.env.example text eol=lf

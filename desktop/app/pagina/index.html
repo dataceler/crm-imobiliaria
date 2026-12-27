@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRM Imob: nenhum lead da imobiliária sem resposta</title>
+<meta name="description" content="Cada lead com corretor, prazo e histórico, e cada imóvel com os leads e as visitas que recebeu. Programa gratuito, instalado no computador da imobiliária.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230b1b36'/%3E%3Cg transform='translate(11 11) scale(1.083)' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/%3E%3Cpath d='M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{--t:#111;--t2:#5a5a60;--d:#0b1b36;--sobre:#fff;--azul:#2f6fe4;--alerta:#b83000;--app:#eef1f6;--sep:rgba(11,27,54,.12);--c1:rgba(118,118,128,.14);--sup:rgba(255,255,255,.66);--borda:rgba(255,255,255,.75);--fundo:url(imagens/fundo-claro.svg);--quadro:rgba(11,27,54,.1);--somb:0 2px 6px rgba(11,27,54,.05),0 40px 80px -32px rgba(11,27,54,.42);color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--t:#fcfcfc;--t2:#a9a9af;--d:#fcfcfc;--sobre:#111;--alerta:#ffb340;--app:#07090d;--sep:rgba(255,255,255,.14);--c1:rgba(255,255,255,.1);--sup:rgba(255,255,255,.05);--borda:rgba(255,255,255,.09);--fundo:url(imagens/fundo-escuro.svg);--quadro:rgba(255,255,255,.14);--somb:0 40px 80px -32px rgba(0,0,0,.9);color-scheme:dark}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;font:17px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable Text','Segoe UI','Helvetica Neue',system-ui,sans-serif;color:var(--t);background:var(--app);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:'';position:absolute;inset:0 0 auto;height:1100px;z-index:-1;background:var(--fundo) center/cover no-repeat;-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+::selection{background:rgba(47,111,228,.26)}:focus-visible{outline:2px solid var(--azul);outline-offset:3px;border-radius:8px}a{color:inherit;text-underline-offset:3px}
+.w{max-width:1160px;margin:0 auto;padding:0 24px}
+.w.topo{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:20px}
+.marca{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:-.01em;color:var(--d)}.marca span{width:36px;height:36px;border-radius:10px;background:#0b1b36;color:#fff;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}.marca svg{width:55%}
+.topo nav{display:flex;gap:24px;font-size:15px}.topo nav a{text-decoration:none;color:var(--t2);padding:10px 0}.topo nav a:hover{color:var(--t)}
+h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI Variable Display','Segoe UI','Helvetica Neue',system-ui,sans-serif;font-weight:600;color:var(--d);margin:0;text-wrap:balance}
+h1{font-size:clamp(2.375rem,6vw,4.5rem);line-height:1.02;letter-spacing:-.036em;max-width:15ch}
+h2{font-size:clamp(1.75rem,3.4vw,2.625rem);line-height:1.1;letter-spacing:-.028em}h3{font-size:1.1875rem;letter-spacing:-.014em;line-height:1.3}
+p{margin:0}.sub{font-size:clamp(1.0625rem,1.5vw,1.25rem);line-height:1.5;color:var(--t2);max-width:46ch;text-wrap:pretty}
+.abre{padding-block:56px 0;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:32px 56px;align-items:end}
+.baixar{display:grid;gap:12px;justify-items:start}.baixar .sub{margin-bottom:12px}
+.bt{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 28px;border-radius:99px;background:var(--d);color:var(--sobre);font:inherit;font-weight:600;font-size:18px;text-decoration:none;border:0;cursor:pointer;transition:opacity .2s,scale .2s}.bt:hover{opacity:.88}.bt:active{scale:.98}.bt:focus-visible{border-radius:99px}
+.bt.s{background:var(--c1);color:var(--t);font-size:16px;min-height:44px;padding:0 20px;margin-top:10px}
+.nota{font-size:15px;color:var(--t2)}
+.aviso{grid-column:1/-1;padding:16px 20px;border-radius:16px;background:var(--sup);box-shadow:inset 0 0 0 1px var(--borda);font-size:16px}.aviso b{color:var(--d);font-weight:600}
+.palco{position:relative;margin-top:56px}.palco img,.par img,.larga img{display:block;width:100%;height:auto}
+.janela{display:block;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px var(--quadro),var(--somb)}
+.fone{position:absolute;right:-12px;bottom:-44px;width:21%;min-width:150px;display:block;border-radius:30px;overflow:hidden;box-shadow:0 0 0 1px var(--quadro),0 0 0 7px var(--app),var(--somb)}
+.larga{margin-top:40px}.leg{margin-top:16px;font-size:14px;color:var(--t2)}
+section.w{padding-top:136px}
+.lead{margin-top:0;background:#0b1b36;color:#fff;border-radius:32px;padding:64px 56px 56px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}.lead h2{color:#fff;max-width:20ch}.lead .sub{color:#b9c2d3;margin-top:16px;max-width:56ch}
+.linha{list-style:none;margin:52px 0 0;padding:0;display:grid;grid-template-columns:8fr 10fr 13fr 9fr 9fr;position:relative}
+.linha::before{content:'';position:absolute;left:0;right:0;top:44px;height:2px;background:linear-gradient(90deg,rgba(255,255,255,.28) 86%,transparent)}
+.linha li{position:relative;padding-right:18px;min-width:0}.linha time{display:block;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.linha li::before{content:'';position:absolute;top:38px;left:0;width:14px;height:14px;border-radius:50%;background:#0b1b36;box-shadow:inset 0 0 0 3px #fff}.linha li:last-child::before{background:#fff}
+.linha div{margin-top:36px;font-size:15px;line-height:1.45;color:#b9c2d3}.linha b{display:block;color:#fff;font-weight:600}
+.par{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:64px;align-items:center}.par.inv{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}.par.inv .tx{order:2}.par .tx>*+*{margin-top:16px}.par p{color:var(--t2);max-width:46ch}
+.fatos{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--sep);margin-top:40px}.fatos div{padding:24px 32px 0 0}.fatos div+div{padding-left:32px;border-left:1px solid var(--sep)}.fatos p{margin-top:8px;color:var(--t2);font-size:16px}
+.dois{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:40px}.dois.um{grid-template-columns:minmax(0,640px)}
+ol{margin:16px 0 0;padding-left:22px;display:grid;gap:10px}ol li::marker{color:var(--t2);font-variant-numeric:tabular-nums}
+.dica{margin-top:20px;padding:16px 18px;border-radius:16px;background:var(--sup);box-shadow:inset 0 0 0 1px var(--borda);font-size:15px;color:var(--t2)}.dica b{color:var(--t);font-weight:600}.dois .nota{margin-top:16px}
+.perg{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:24px 64px}
+details{border-top:1px solid var(--sep)}details:last-child{border-bottom:1px solid var(--sep)}summary{cursor:pointer;list-style:none;font-weight:600;color:var(--d);padding:18px 0;display:flex;justify-content:space-between;gap:16px;min-height:44px}summary::-webkit-details-marker{display:none}summary::after{content:'';flex:none;width:9px;height:9px;margin:5px 4px 0;border-right:2px solid var(--t2);border-bottom:2px solid var(--t2);transform:rotate(45deg);transition:transform .2s}details[open] summary::after{transform:translateY(5px) rotate(225deg)}details p{padding:0 40px 20px 0;color:var(--t2);max-width:64ch}
+.w.fim{padding-block:144px 56px;display:grid;gap:28px;justify-items:start}.fim h2{font-size:clamp(2rem,4.6vw,3.5rem);max-width:17ch;letter-spacing:-.034em;line-height:1.05}
+footer.w{border-top:1px solid var(--sep);padding-block:24px 48px;font-size:15px;color:var(--t2);display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+[hidden]{display:none!important}
+@media(max-width:860px){.w{padding:0 20px}.topo nav{display:none}.abre{grid-template-columns:minmax(0,1fr);padding-top:28px;gap:20px}.palco{margin-top:36px}.palco .janela{display:none}.fone{position:static;width:min(78%,320px);margin:0 auto}section.w{padding-top:88px}
+.lead{border-radius:24px;padding:36px 22px 30px;margin-inline:-8px}.linha{grid-template-columns:1fr;gap:26px;margin-top:36px;padding-left:28px}.linha::before{left:6px;right:auto;top:10px;bottom:30px;width:2px;height:auto;background:rgba(255,255,255,.28)}.linha li::before{left:-28px;top:7px}.linha div{margin-top:2px}
+.par,.par.inv,.dois,.perg{grid-template-columns:minmax(0,1fr);gap:28px}.par.inv .tx{order:0}.par .janela{border-radius:12px}.fatos{grid-template-columns:1fr}.fatos div,.fatos div+div{padding:20px 0 0;border-left:0}.fatos div+div{margin-top:20px;border-top:1px solid var(--sep)}.w.fim{padding-top:96px}.bt{width:100%}.bt.s{width:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="w topo"><div class="marca"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>CRM Imob</div><nav aria-label="Nesta página"><a href="#prazo">Como o lead anda</a><a href="#instalar">Como instalar</a><a href="#perguntas">Perguntas</a></nav></div>
+<main>
+<header class="w">
+ <div class="abre">
+  <h1>Nenhum lead da imobiliária sem resposta</h1>
+  <div class="baixar" id="baixar">
+   <p class="sub">Você abre e vê com quem está cada lead, há quanto tempo ele espera e o que já foi feito. Se um corretor não atende, o próximo atende.</p>
+   <a class="bt" id="principal" href="#instalar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span id="principalTxt">Baixar o CRM Imob</span></a>
+   <p class="nota" id="linha">Gratuito. Instalado no computador da imobiliária.</p>
+   <p class="nota" id="outro" hidden></p>
+   <p class="nota" id="comecou" role="status" hidden>O download começou. Se nada acontecer, toque no botão acima.</p>
+  </div>
+  <div class="aviso" id="celular" hidden><b>O CRM Imob é instalado em computador.</b> Abra esta página num computador para baixar. Depois de instalado, a equipe usa pelo navegador, inclusive no celular, dentro da rede do escritório. <br><button class="bt s" type="button" id="copia">Copiar o link</button> <span id="copiado" role="status"></span></div>
+  <div class="aviso" id="semVersao" hidden><b>Ainda não há versão para o seu computador.</b> <span id="semVersaoTxt"></span></div>
+ </div>
+ <div class="palco">
+  <picture class="janela"><source srcset="imagens/hoje-escuro.webp" media="(prefers-color-scheme:dark)"><img src="imagens/hoje-claro.webp" width="1440" height="900" alt="Tela Hoje do CRM Imob: leads esperando atendimento, visitas do dia e tarefas que vencem." fetchpriority="high"></picture>
+  <picture class="fone"><source srcset="imagens/celular-escuro.webp" media="(prefers-color-scheme:dark)"><img src="imagens/celular-claro.webp" width="390" height="844" alt="A mesma tela Hoje no celular do corretor." fetchpriority="high"></picture>
+ </div>
+ <p class="leg">Imagens do próprio sistema, com uma imobiliária de exemplo.</p>
+</header>
+
+<section class="w" id="prazo"><div class="lead">
+ <h2>O lead não fica parado com quem não responde</h2>
+ <p class="sub">Um lead chega às 14h03 e o corretor da vez está ocupado. Veja o que acontece com os prazos que já vêm ajustados. Você muda cada um deles.</p>
+ <ol class="linha">
+  <li><time>14h03</time><div><b>O lead chega</b>Cai com a Paula, a próxima da fila.</div></li>
+  <li><time>14h08</time><div><b>A Paula é avisada</b>Cinco minutos sem atendimento.</div></li>
+  <li><time>14h18</time><div><b>Você é avisado</b>O lead continua esperando, e agora você sabe.</div></li>
+  <li><time>14h33</time><div><b>Passa para o Caio</b>O prazo da Paula acabou.</div></li>
+  <li><time>14h36</time><div><b>O Caio atende</b>O histórico guarda cada passo.</div></li>
+ </ol>
+</div></section>
+
+<section class="w par">
+ <div class="tx"><h2>O imóvel parado aparece</h2><p>Para cada imóvel da carteira você vê quantos leads chegaram, quantas visitas foram marcadas e quantas aconteceram. O que recebe lead e não recebe visita fica à vista, antes de o proprietário ligar cobrando.</p></div>
+ <picture class="janela"><source srcset="imagens/imoveis-escuro.webp" media="(prefers-color-scheme:dark)"><img src="imagens/imoveis-claro.webp" width="1440" height="900" alt="Funil por imóvel: leads, visitas e propostas de cada imóvel da carteira." loading="lazy"></picture>
+</section>
+
+<section class="w par inv">
+ <div class="tx"><h2>Fim da discussão sobre de quem é o lead</h2><p>A distribuição segue a regra que você definiu: rodízio, plantão ou captador do imóvel. Cada lead mostra, em uma frase, por que caiu com aquele corretor.</p></div>
+ <picture class="janela"><source srcset="imagens/historico-escuro.webp" media="(prefers-color-scheme:dark)"><img src="imagens/historico-claro.webp" width="1440" height="900" alt="Histórico de leads: com qual corretor cada um ficou e por quê." loading="lazy"></picture>
+</section>
+
+<section class="w">
+ <h2>A carteira inteira à mão, no computador e no celular</h2>
+ <picture class="janela larga"><source srcset="imagens/carteira-escuro.webp" media="(prefers-color-scheme:dark)"><img src="imagens/carteira-claro.webp" width="1440" height="900" alt="Carteira de imóveis com foto, valor, bairro e situação." loading="lazy"></picture>
+ <div class="fatos">
+  <div><h3>Visita sem conflito</h3><p>A agenda recusa dois clientes no mesmo imóvel, ou o mesmo corretor em dois lugares, na mesma hora.</p></div>
+  <div><h3>Cada corretor com a sua carteira</h3><p>Se você quiser, o corretor enxerga só os clientes e os negócios dele. O gestor enxerga tudo.</p></div>
+  <div><h3>Os dados ficam com você</h3><p>Tudo é guardado no computador da imobiliária, e o backup sai em um arquivo pelo menu do programa.</p></div>
+ </div>
+</section>
+
+<section class="w">
+ <h2>Instale em poucos minutos</h2>
+ <div class="dois" id="instalar">
+  <div id="cxMac"><h3>No Mac</h3>
+   <ol><li>Baixe e abra o arquivo.</li><li>Arraste o CRM Imob para a pasta Aplicativos.</li><li>Abra por lá e crie a conta do dono da imobiliária.</li></ol>
+   <p class="dica"><b>Na primeira vez, o Mac avisa que não conseguiu verificar o aplicativo.</b> Abra Ajustes do Sistema, entre em Privacidade e Segurança e clique em Abrir Mesmo Assim. Só é preciso uma vez.</p>
+   <p class="nota">Para Mac com chip da Apple (M1 ou mais novo) e macOS 15 ou mais novo. <a id="lkMac" href="#" hidden>Baixar para Mac</a></p></div>
+  <div id="cxWin"><h3>No Windows</h3>
+   <ol><li>Baixe e abra o arquivo.</li><li>A instalação é feita sozinha, e o CRM Imob abre no fim.</li><li>Crie a conta do dono da imobiliária. Depois, abra pelo atalho da área de trabalho.</li></ol>
+   <p class="dica"><b>Se aparecer "O Windows protegeu o computador"</b>, clique em Mais informações e depois em Executar assim mesmo. Só é preciso uma vez.</p>
+   <p class="nota">Para Windows 10 ou 11, de 64 bits. <a id="lkWin" href="#" hidden>Baixar para Windows</a></p></div>
+ </div>
+</section>
+
+<section class="w perg" id="perguntas">
+ <h2>Perguntas de quem vai instalar</h2>
+ <div>
+<details><summary>É gratuito mesmo?</summary><p>É. Não tem mensalidade, período de teste nem limite de corretores. Você baixa, instala e usa.</p></details>
+ <details><summary>A equipe inteira usa, ou só o computador em que instalei?</summary><p>A equipe inteira. Você instala em um computador da imobiliária e libera o acesso pelo menu do programa. Quem estiver no mesmo Wi-Fi abre o CRM pelo navegador, no computador ou no celular, com o próprio login. Na primeira vez o navegador avisa que não conhece o certificado, que é o do seu computador: é só continuar. Esse computador precisa ficar ligado, com o CRM aberto.</p></details>
+ <details><summary>Funciona de fora do escritório?</summary><p>Ainda não. Nesta versão o CRM atende quem está na rede do escritório.</p></details>
+ <details><summary>O lead do portal e do site entra sozinho?</summary><p>Nesta versão, não: como o CRM fica dentro da rede do escritório, o portal não consegue entregar o lead nele. O lead que chega por telefone, plantão, indicação, portal ou site é cadastrado à mão, em poucos segundos, e entra na distribuição com prazo e histórico.</p></details>
+ <details><summary>Onde ficam os dados dos meus clientes?</summary><p>No computador em que o CRM foi instalado. A Dataceler não recebe cópia nem tem acesso. Só sai dele o que você manda sair: a mensagem de WhatsApp passa pela Meta, o CEP digitado vai para o serviço que devolve o endereço e, se você ligar a resposta por inteligência artificial, a conversa vai para a empresa de IA que você escolher.</p></details>
+ <details><summary>E se o computador quebrar?</summary><p>O menu do programa faz o backup em um arquivo que só abre com a senha que você escolher. Guarde esse arquivo fora do computador, em um HD externo ou na nuvem da imobiliária, e restaure pelo mesmo menu em outro computador do mesmo tipo. A senha do backup não tem como ser recuperada.</p></details>
+ <details><summary>Alguém de fora consegue ver meus clientes?</summary><p>Conta nova só entra com o convite que você manda, senha errada demais trava a tentativa e o acesso da equipe pelo Wi-Fi é cifrado. A sua parte: use senha no Wi-Fi do escritório, ligue a proteção de disco do computador (o menu do programa mostra se ela está ligada) e instale as versões novas.</p></details>
+ <details><summary>Como recebo as versões novas?</summary><p>Você baixa a versão nova nesta página e instala por cima da antiga. Os dados continuam no lugar.</p></details>
+ </div>
+</section>
+
+<div class="w fim"><h2>Amanhã cedo você já sabe com quem está cada lead</h2><a class="bt" id="fimBt" href="#instalar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span id="fimTxt">Baixar o CRM Imob</span></a></div>
+</main>
+<footer class="w"><span>CRM Imob. Feito pela Dataceler.</span><span id="rodape"></span></footer>
+<script>
+// O gerador (app/publicar.mjs) grava aqui a versão publicada. A página também lê o versao.json ao abrir, para nunca oferecer versão velha.
+var FIXO=/*MANIFESTO*/null,CODIGO=/*CODIGO*/"";
+(function(){
+ var $=function(i){return document.getElementById(i)},ua=navigator.userAgent||'',plat=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'';
+ var movel=/Android|iPhone|iPad|iPod/i.test(ua)||(/Mac/i.test(plat)&&navigator.maxTouchPoints>1),sis=movel?'':/Win/i.test(plat)||/Windows/i.test(ua)?'windows':/Mac/i.test(plat)||/Macintosh/i.test(ua)?'mac':'';
+ var NOME={mac:'Mac',windows:'Windows'},mb=function(n){return Math.round(n/1048576)+' MB'},quer=/[?#&]baixar\b/.test(location.search+location.hash),ja=false;
+ function seguro(u){try{var x=new URL(u,location.href);return x.protocol==='https:'||x.origin===location.origin?x.href:''}catch(e){return ''}}
+ function pinta(d){if(!d||!d.arquivos)return;var A=d.arquivos,mac=A.mac&&seguro(A.mac.url),win=A.windows&&seguro(A.windows.url);
+  if(mac){$('lkMac').href=mac;$('lkMac').hidden=false}if(win){$('lkWin').href=win;$('lkWin').hidden=false}
+  // Sistema sem instalador publicado não aparece na página.
+  $('cxMac').hidden=!mac;$('cxWin').hidden=!win;$('instalar').className=mac&&win?'dois':'dois um';
+  var tem=[mac&&'Mac',win&&'Windows'].filter(Boolean).join(' e ');
+  var eu=sis&&A[sis]&&seguro(A[sis].url),o=sis==='mac'?'windows':'mac',ou=A[o]&&seguro(A[o].url);
+  if(movel){$('celular').hidden=false;$('principal').hidden=true;$('fimBt').hidden=true;$('linha').textContent='Versão '+d.versao+', gratuita, para '+tem+'.';return}
+  if(eu){$('principal').href=eu;$('principal').setAttribute('download','');$('principalTxt').textContent='Baixar para '+NOME[sis];$('fimBt').href=eu;$('fimBt').setAttribute('download','');$('fimTxt').textContent='Baixar para '+NOME[sis];$('linha').textContent='Versão '+d.versao+' · '+mb(A[sis].tamanho)+' · gratuito';
+   if(ou){$('outro').hidden=false;$('outro').innerHTML='Usa '+NOME[o]+'? <a></a>';var a=$('outro').querySelector('a');a.href=ou;a.textContent='Baixar para '+NOME[o]}
+   if(quer&&!ja){ja=true;$('comecou').hidden=false;setTimeout(function(){location.href=eu},400)}}
+  else if(sis){$('principal').hidden=true;$('fimBt').hidden=true;$('semVersao').hidden=false;$('semVersaoTxt').textContent='Por enquanto o CRM Imob existe para '+tem+'.';$('linha').textContent='Versão '+d.versao+', gratuita.'}
+  else{$('linha').textContent='Versão '+d.versao+', gratuita, para '+tem+'. Escolha abaixo.'}
+  if(sis==='windows'&&win)$('instalar').insertBefore($('cxWin'),$('cxMac'))}
+ if(FIXO)pinta(FIXO);
+ fetch('versao.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m&&typeof m.dados==='string')pinta(JSON.parse(m.dados))}).catch(function(){});
+ if(CODIGO&&seguro(CODIGO)){var s=$('rodape'),a=document.createElement('a');a.href=seguro(CODIGO);a.textContent='Código aberto, licença MIT';a.rel='noopener';s.appendChild(a)}
+ $('copia').addEventListener('click',function(){var u=location.href.split('#')[0].split('?')[0];(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){$('copiado').textContent='Link copiado.'},function(){$('copiado').textContent=u})});
+})();
+</script>
+</body>
+</html>

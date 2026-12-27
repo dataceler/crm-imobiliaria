@@ -1,0 +1,153 @@
+diff --git a/package.json b/package.json
+index cf7274b..7cf634f 100644
+--- a/package.json
++++ b/package.json
+@@ -99,7 +99,6 @@
+     "fast-xml-parser": "^5.12.1",
+     "fastify": "^5.12.9",
+     "fastify-plugin": "^6.0.0",
+-    "fs-xattr": "0.4.0",
+     "ioredis": "^5.2.4",
+     "jose": "^6.2.3",
+     "json-bigint": "^1.0.0",
+diff --git a/src/storage/backend/file.ts b/src/storage/backend/file.ts
+index 1efecf7..bb1602f 100644
+--- a/src/storage/backend/file.ts
++++ b/src/storage/backend/file.ts
+@@ -6,7 +6,6 @@ import { ERRORS, ErrorCode, StorageBackendError } from '@internal/errors'
+ import { ensureFile, pathExists, removePath } from '@internal/fs'
+ import { matchesETag, toSeconds } from '@internal/http/conditional'
+ import { createHash, randomUUID } from 'crypto'
+-import * as xattr from 'fs-xattr'
+ import path from 'path'
+ import stream from 'stream'
+ import { promisify } from 'util'
+@@ -37,11 +36,6 @@ interface FileMetadata {
+   contentType?: string
+ }
+ 
+-function isMissingXattrError(error: unknown): boolean {
+-  const code = (error as NodeJS.ErrnoException | undefined)?.code
+-  return code === 'ENODATA' || code === 'ENOATTR'
+-}
+-
+ // file metadata attribute keys on different platforms
+ const METADATA_ATTR_KEYS = {
+   darwin: {
+@@ -217,7 +211,7 @@ export class FileBackend implements StorageBackendAdapter {
+ 
+     const file = this.resolveSecurePath(withOptionalVersion(`${bucketName}/${key}`, version))
+     try {
+-      return await writeObjectAtomically(file, async (stagedFile) => {
++      return await writeObjectAtomically(file, this.moveMetadataAttrs, async (stagedFile) => {
+         await pipeline(body, fs.createWriteStream(stagedFile), { signal })
+ 
+         await this.setFileMetadata(stagedFile, {
+@@ -308,7 +302,7 @@ export class FileBackend implements StorageBackendAdapter {
+       assertCopySourcePreconditions(conditions, eTag, srcStat.mtime)
+     }
+ 
+-    return writeObjectAtomically(destFile, async (stagedFile) => {
++    return writeObjectAtomically(destFile, this.moveMetadataAttrs, async (stagedFile) => {
+       await fsp.copyFile(srcFile, stagedFile)
+ 
+       // Moves call backend copy without metadata, so preserve the source metadata.
+@@ -563,6 +557,7 @@ export class FileBackend implements StorageBackendAdapter {
+       if (signal?.aborted) {
+         throw ERRORS.AbortedTerminate('Upload was aborted')
+       }
++      await this.moveMetadataAttrs(stagedFile, partPath)
+       await fsp.rename(stagedFile, partPath)
+ 
+       return { etag, lastModified }
+@@ -813,15 +808,38 @@ export class FileBackend implements StorageBackendAdapter {
+     return { cacheControl, contentEncoding, contentType }
+   }
+ 
++  // CRM Imob: os atributos de cada arquivo (tipo, cache, etag) ficam em arquivos auxiliares,
++  // dentro de ".metadados", e nao em atributos estendidos do sistema de arquivos. Atributo
++  // estendido nao existe no Windows e pede um modulo nativo. O endereco do auxiliar sai do
++  // caminho relativo a pasta de dados, para continuar valendo quando a pasta muda de lugar
++  // (backup restaurado em outro computador).
++  protected metadataAttrPath(file: string, attribute: string): string {
++    const relative = path.relative(this.filePath, path.resolve(file)).split(path.sep).join('/')
++    const id = createHash('sha256').update(relative).digest('hex')
++    return path.join(
++      this.filePath,
++      '.metadados',
++      id.slice(0, 2),
++      id,
++      attribute.replace(/[^a-zA-Z0-9._-]/g, '_')
++    )
++  }
++
++  // O arquivo nasce com nome provisorio e e renomeado no fim; os atributos vao junto.
++  protected moveMetadataAttrs = async (from: string, to: string): Promise<void> => {
++    const source = path.dirname(this.metadataAttrPath(from, 'x'))
++    const target = path.dirname(this.metadataAttrPath(to, 'x'))
++    if (!(await pathExists(source))) return
++    await fsp.rm(target, { recursive: true, force: true })
++    await fsp.mkdir(path.dirname(target), { recursive: true })
++    await fsp.rename(source, target)
++  }
++
+   protected async getMetadataAttr(file: string, attribute: string): Promise<string | undefined> {
+     try {
+-      // fs-xattr's async path leaks about 0.5 kB per call (fs-xattr#47, reported
+-      // for this backend in #1349). The sync path does not leak and the reads
+-      // are small, so it is used until an upstream release ships the fix.
+-      const value = xattr.getAttributeSync(file, attribute)
+-      return value?.toString() ?? undefined
++      return await fsp.readFile(this.metadataAttrPath(file, attribute), 'utf8')
+     } catch (error) {
+-      if (isMissingXattrError(error)) {
++      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+         return undefined
+       }
+       throw error
+@@ -829,8 +847,9 @@ export class FileBackend implements StorageBackendAdapter {
+   }
+ 
+   protected async setMetadataAttr(file: string, attribute: string, value: string): Promise<void> {
+-    // see getMetadataAttr: sync xattr calls until fs-xattr ships a fixed release
+-    xattr.setAttributeSync(file, attribute, value)
++    const target = this.metadataAttrPath(file, attribute)
++    await fsp.mkdir(path.dirname(target), { recursive: true })
++    await fsp.writeFile(target, value ?? '')
+   }
+ 
+   protected async setOrRemoveMetadataAttr(
+@@ -842,14 +861,7 @@ export class FileBackend implements StorageBackendAdapter {
+       await this.setMetadataAttr(file, attribute, value)
+       return
+     }
+-
+-    try {
+-      xattr.removeAttributeSync(file, attribute)
+-    } catch (error) {
+-      if (!isMissingXattrError(error)) {
+-        throw error
+-      }
+-    }
++    await fsp.rm(this.metadataAttrPath(file, attribute), { force: true })
+   }
+ 
+   /**
+@@ -940,11 +952,16 @@ export class FileBackend implements StorageBackendAdapter {
+ 
+ // Publish bytes and metadata together on a fresh inode. An old reader writing its
+ // checksum after the rename will still have the previous inode in its fingerprint.
+-async function writeObjectAtomically<T>(file: string, write: (stagedFile: string) => Promise<T>) {
++async function writeObjectAtomically<T>(
++  file: string,
++  moveMetadata: (from: string, to: string) => Promise<void>,
++  write: (stagedFile: string) => Promise<T>
++) {
+   const stagedFile = path.join(path.dirname(file), `.${randomUUID()}.tmp`)
+   try {
+     await ensureFile(stagedFile)
+     const result = await write(stagedFile)
++    await moveMetadata(stagedFile, file)
+     await fsp.rename(stagedFile, file)
+     return result
+   } catch (error) {
