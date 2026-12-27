@@ -98,7 +98,7 @@ caminho solto fazem a checagem do banco falhar.
 | Mensagem do lead no bolsão | Todo corretor lê a mensagem antes de assumir, de propósito. Se o cliente escreveu o telefone nela, o telefone aparece | |
 | Sessão legível por script da página | É como a biblioteca do Supabase funciona. A defesa é não deixar script de fora rodar | |
 | Celular de verdade | O certificado da instalação foi testado no Chrome do computador, pela rede. Falta abrir num iPhone e num Android, em especial o tempo real, que o Safari pode recusar enquanto a autoridade não for instalada | Alguém com o aparelho |
-| Windows de verdade | As conferências passaram em máquina do GitHub (2026-12-27). Falta uma pessoa usar num computador comum. Instalador anterior ao commit `102b877` não deve ser distribuído | Alguém com Windows |
+| Windows de verdade | As conferências passaram em máquina do GitHub (2026-12-27). Falta uma pessoa usar num computador comum. | Alguém com Windows |
 | Teste de invasão por terceiro | A auditoria foi feita por quem escreveu o código, com ajuda de revisões separadas | |
 
 Nenhum sistema é invulnerável. Este documento diz o que foi conferido, não que não haja falha.

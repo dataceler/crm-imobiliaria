@@ -113,16 +113,9 @@ real, as regras do banco e os ataques, confere quais portas aparecem na rede, fa
 backup, instala o aplicativo em modo silencioso e confere que o CRM abre, inclusive em pasta com
 acento.
 
-Resultado em 2026-12-27, no commit `102b877`: regressão 371 de 371, tempo real 15 de 15, ataques
-49 de 49 (os outros 6 são permissões de arquivo que só existem em Mac e Linux), regras do banco
-passando, backup restaurado idêntico, e o aplicativo instalado abriu em português em 8 segundos.
-
-Esse instalador ainda não tem a segunda parte da [segurança](../docs/seguranca.md), a do que chega ao
-navegador: falta rodar o roteiro de novo.
-
-Instalador de Windows gerado antes desse commit não deve ser distribuído: o de até a manhã de
-2026-12-27 tem as falhas de [segurança](../docs/seguranca.md), e nenhum deles abre para quem tem
-acento no nome de usuário.
+Resultado em 2026-12-27: regressão 371 de 371, tempo real 15 de 15, ataques e conferências 67 de 67
+(os outros 6 são permissões de arquivo que só existem em Mac e Linux), regras do banco passando,
+backup restaurado idêntico, e o aplicativo instalado abriu em português em 6 segundos.
 
 O que o Windows pediu de diferente:
 
